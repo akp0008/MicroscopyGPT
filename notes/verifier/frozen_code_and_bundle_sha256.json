@@ -1,0 +1,82 @@
+{
+  "frozen_at_utc": "2026-12-18T22:38:39Z",
+  "authorization_board_seq": 53,
+  "frozen_config": {
+    "predictor": "Phase3Predictor (Phase2Predictor)",
+    "bundle_path": "src/learning/outputs/phase3_model_bundle.pkl",
+    "decision_mode": "grid_l1_opt",
+    "use_calibrated": true,
+    "route_edge_on_mxy": true,
+    "run_selective_lm": true
+  },
+  "sha256": {
+    "src/learning/outputs/phase3_model_bundle.pkl": {
+      "sha256": "968c1cf29f3288540bcb8eb8b2b2ea56b5cc9761a7684d7acd9694e6dee16900",
+      "bytes": 332128023
+    },
+    "src/data_interface/loader.py": {
+      "sha256": "a83c44918baf764de3bd4f7f27905eb7a6c377c296c1d32288a6db5c5cfb322f",
+      "bytes": 16129
+    },
+    "src/geometry/phase2_candidates.py": {
+      "sha256": "6a133affce45f6c5f0be11bd8615311c1f5e2a20f5d9a2fd71d952a97c2167e3",
+      "bytes": 59689
+    },
+    "src/crystallography/caption_stats.py": {
+      "sha256": "48d4d8f5cbb6e9cb73081b69fbef3290faa20ef17b2afc4fe37c5adb8415d7bc",
+      "bytes": 9189
+    },
+    "src/crystallography/motif_and_rules.py": {
+      "sha256": "ced7ec34777e721085c8b1f91c8f1a8b2f2344b2a9c78b82362461b7d79b9a25",
+      "bytes": 64665
+    },
+    "src/solver/cell_evaluator.py": {
+      "sha256": "638dbd1a7249f5d796dc83486382c48ae56d2b96cefbb80a110be6672eacff39",
+      "bytes": 27761
+    },
+    "src/solver/phase2_pipeline.py": {
+      "sha256": "51750ce3dede91b1e2be76fe6b53d59d5c1af44f4b6866b5b49db580f295d473",
+      "bytes": 45419
+    },
+    "src/learning/composition_features.py": {
+      "sha256": "e70431829a190079d469e2c3244181051b4851a063f33193013c7a50e671737d",
+      "bytes": 29829
+    },
+    "src/learning/image_features.py": {
+      "sha256": "e060d091ee761e5f256db21be40a85d87b09ca23203646884f7996f21f80b337",
+      "bytes": 34131
+    },
+    "src/learning/mlp_models.py": {
+      "sha256": "e71a20a9f93950f55649135544cd62b27cf94d56169adcdcae82a2b5f41be4c7",
+      "bytes": 12994
+    },
+    "src/learning/posterior_median.py": {
+      "sha256": "9e5bfd2e0d8df874ac6171337e2dac661cae145d14478b97f74ba42c78562038",
+      "bytes": 10050
+    },
+    "src/learning/special_regimes.py": {
+      "sha256": "54c2377d86179f6cadc82c4bfcd69507d2d76076edbd9bff10d1af16a06c1c3f",
+      "bytes": 9123
+    },
+    "src/learning/phase2_features.py": {
+      "sha256": "266abd20d8f24e37b0b7f70e585f3f9b40197cb3742c9d07d805a3ddde1cef89",
+      "bytes": 22248
+    },
+    "src/learning/phase2_selector.py": {
+      "sha256": "b92b7b1539507bc3752d7bc7acaee3d69d26db7e75ac0de68ef0a1dfc999ea12",
+      "bytes": 44320
+    },
+    "src/learning/phase3_features.py": {
+      "sha256": "4971745dfdd8455a89bed6c29d3428536274cab853c5e7c59b190f79a0d01214",
+      "bytes": 25393
+    },
+    "src/learning/phase3_selector.py": {
+      "sha256": "db187c066786394ccf1a85070a8f0782f3afcc32f4350de462a50e0f4f4419c1",
+      "bytes": 59421
+    },
+    "src/learning/infer_pipeline.py": {
+      "sha256": "a58c5696975540fd72d938b7a1012f01ab5913278678fdf0aef3cd0eb92da3ca",
+      "bytes": 23236
+    }
+  }
+}

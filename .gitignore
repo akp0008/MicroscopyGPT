@@ -1,0 +1,33 @@
+# Upstream reference repositories & downloaded raw/quarantined dataset files (regenerable, kept on disk)
+external/
+data/raw/
+
+# Python bytecode, virtualenvs & test/editor caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.DS_Store
+
+# Bulky binary model bundles & intermediate feature/OOF caches (kept intact on disk; regenerable via scripts/)
+*.pkl
+*.pickle
+*.joblib
+*.parquet
+*.csv.gz
+*.npz
+*.npy
+*.pt
+*.pth
+*.ckpt
+*.h5
+src/*/outputs/*.csv
+notes/crystallography/train_pipeline_verification.jsonl
+
+# Explicitly track official leaderboard contribution & submission artifacts
+!contributions/**
+!submissions/**

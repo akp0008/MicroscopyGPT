@@ -1,0 +1,78 @@
+{
+  "timestamp_utc": "2026-12-18T17:52:00Z",
+  "repositories": {
+    "jarvis_leaderboard": {
+      "local_path": "external/jarvis_leaderboard",
+      "url": "https://github.com/atomgptlab/jarvis_leaderboard.git",
+      "branch": "develop",
+      "commit_sha": "abe047f2d23b55c526a0a4f8b9a97e642acca857",
+      "status": "cloned_verified"
+    },
+    "atomgpt": {
+      "local_path": "external/atomgpt",
+      "url": "https://github.com/atomgptlab/atomgpt.git",
+      "branch": "main",
+      "commit_sha": "40fb1bdf0037997e5cd35cdb4bb1d2b43fd88b8d",
+      "status": "cloned_verified",
+      "verified_files": [
+        "atomgpt/inverse_models/vision_dataset.py",
+        "atomgpt/inverse_models/vision_utils.py",
+        "atomgpt/scripts/stemconv.py",
+        "atomgpt/scripts/vision_utils.py"
+      ]
+    },
+    "jarvis": {
+      "local_path": "external/jarvis",
+      "url": "https://github.com/usnistgov/jarvis.git",
+      "branch": "master",
+      "commit_sha": "3b0c9d0f0c15759135de857dbc93e010db01eb29",
+      "status": "cloned_verified",
+      "verified_files": [
+        "jarvis/core/atoms.py",
+        "jarvis/analysis/structure/spacegroup.py",
+        "jarvis/analysis/defects/surface.py",
+        "jarvis/analysis/stem/convolution_apprx.py"
+      ]
+    },
+    "mic-hackathon_brezelstem": {
+      "local_path": "external/mic-hackathon_brezelstem",
+      "url": "https://github.com/OHANAN1/mic-hackathon_brezelstem.git",
+      "branch": "main",
+      "commit_sha": "da14c52b9129819ad6b830b7e4a4fffcf4068e77",
+      "status": "cloned_verified"
+    },
+    "hackathon_2.8": {
+      "local_path": "external/hackathon_2.8",
+      "url": "https://github.com/zyzou8/hackathon_2.8.git",
+      "branch": "main",
+      "commit_sha": "aeca676bd8cad61a7613e0e958acfabe8d5f3c45",
+      "status": "cloned_verified"
+    }
+  },
+  "huggingface_dataset": {
+    "dataset_id": "knc6/microscopygpt-c2db-stem",
+    "url": "https://huggingface.co/datasets/knc6/microscopygpt-c2db-stem",
+    "revision_commit_sha": "0db756fb10712364f3f870e17dea2ae18442ee37",
+    "splits": {
+      "train": {
+        "num_examples": 3155,
+        "unique_ids": 3155,
+        "parquet_relpath": "data/raw/hf_snapshot/data/train-00000-of-00001.parquet",
+        "parquet_size_bytes": 112712527,
+        "parquet_sha256": "f42c8853b99fac8c1d114baa1621f220171a6e4ee7967cf0b0ce5538df2cdddd",
+        "extracted_jsonl": "data/raw/extracted/train_records.jsonl",
+        "extracted_images_dir": "data/raw/extracted/train_images"
+      },
+      "test": {
+        "num_examples": 352,
+        "unique_ids": 352,
+        "quarantined_parquet_relpath": "data/raw/_quarantine_do_not_read/test-00000-of-00001.parquet",
+        "parquet_size_bytes": 12572244,
+        "parquet_sha256": "201cf7642223d581acd99882147585457aa400621c59621974984029f003ea5d",
+        "stripped_public_inputs_jsonl": "data/raw/extracted/test_inputs.jsonl",
+        "extracted_images_dir": "data/raw/extracted/test_images",
+        "quarantine_note": "Raw test parquet contains ground-truth answer and assistant messages in all 352 rows and is quarantined under data/raw/_quarantine_do_not_read/. Stripped test_inputs.jsonl contains ONLY (id, image_relpath, question, composition)."
+      }
+    }
+  }
+}

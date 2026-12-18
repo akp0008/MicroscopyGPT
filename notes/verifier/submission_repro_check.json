@@ -1,0 +1,9 @@
+{
+  "original_zip_sha256": "a1d0927688bc324262b3cc514fa5259221e04cf10c15f3da44865b4a20fba446",
+  "repro_zip_sha256": "a1d0927688bc324262b3cc514fa5259221e04cf10c15f3da44865b4a20fba446",
+  "exact_zip_sha256_match": true,
+  "n_rows": 352,
+  "exact_id_order_match": true,
+  "max_abs_diff_A": 0.0,
+  "exact_zero_diff_reproduction": true
+}

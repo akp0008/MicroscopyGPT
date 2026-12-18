@@ -1,0 +1,149 @@
+{
+  "cryst_audit": {
+    "phase1_cryst_audit": {
+      "phase1_verification_jsonl_rows": 3155,
+      "quarantine_action": "Added 'train_pipeline_verification.jsonl' to forbidden patterns in run_codebase_leak_audit() so no Phase 2 module can ever ingest 3,155-row Phase 1 crystallographic diagnostics.",
+      "phase1_hardcoded_constants_flagged_for_oof_replacement": [
+        "Hardcoded Group-4 blank median 6.95 in Phase 1 transform_chain.py",
+        "Hardcoded V-H MXene blank constant 3.14 in Phase 1 transform_chain.py",
+        "Hardcoded edge_mid < 0.048 cutoff in Phase 1 transform_chain.py",
+        "Hardcoded rs_c4 >= 0.96 cutoff in Phase 1 transform_chain.py"
+      ],
+      "dev_train_only_blank_frames_count": 11,
+      "dev_train_only_blank_frames": [
+        {
+          "id": "Hf4I4S4-8bfbfea3fb65_1x1x1_001",
+          "composition": "HfSI",
+          "a": 7.25,
+          "b": 7.35,
+          "gamma": 119.0
+        },
+        {
+          "id": "Cl4O4Zr4-3ee9f2e250cc_1x1x1_001",
+          "composition": "ZrClO",
+          "a": 6.5,
+          "b": 6.61,
+          "gamma": 119.0
+        },
+        {
+          "id": "Hf4I4O4-e4200a2c5ce9_1x1x1_001",
+          "composition": "HfIO",
+          "a": 6.56,
+          "b": 6.86,
+          "gamma": 118.0
+        },
+        {
+          "id": "Br4Hf4O4-3e4bf2ea8cda_1x1x1_001",
+          "composition": "HfBrO",
+          "a": 6.51,
+          "b": 6.66,
+          "gamma": 119.0
+        },
+        {
+          "id": "H2N2S2V3-a9976d07afec_1x1x1_001",
+          "composition": "V3H2S2N2",
+          "a": 3.13,
+          "b": 3.13,
+          "gamma": 117.0
+        },
+        {
+          "id": "I4S4Ti4-b408f8627c6a_1x1x1_001",
+          "composition": "TiSI",
+          "a": 7.0,
+          "b": 7.13,
+          "gamma": 119.0
+        },
+        {
+          "id": "F2Na2O2-feda03610e19_1x1x1_001",
+          "composition": "NaOF",
+          "a": 4.67,
+          "b": 4.68,
+          "gamma": 90.0
+        },
+        {
+          "id": "C2H2S2V3-cc498565e8ba_1x1x1_001",
+          "composition": "V3H2C2S2",
+          "a": 3.15,
+          "b": 3.16,
+          "gamma": 119.0
+        },
+        {
+          "id": "I4Se4Ti4-914ac491bbc4_1x1x1_001",
+          "composition": "TiSeI",
+          "a": 7.24,
+          "b": 7.3,
+          "gamma": 119.0
+        },
+        {
+          "id": "Br4S4Zr4-3837d8c65032_1x1x1_001",
+          "composition": "ZrSBr",
+          "a": 7.16,
+          "b": 7.21,
+          "gamma": 119.0
+        },
+        {
+          "id": "Br4O4Ti4-e26f88471a0c_1x1x1_001",
+          "composition": "TiBrO",
+          "a": 6.11,
+          "b": 6.32,
+          "gamma": 118.0
+        }
+      ]
+    },
+    "phase2_cryst_audit": {
+      "motif_and_rules_exists": true,
+      "phase2_dev_cryst_features_exists": true,
+      "pkl_id_count": 2766,
+      "passed": true,
+      "issues": [],
+      "warnings": [
+        "motif_and_rules.py contains literal 3.14 MXene target literal; ensure target priors are fit OOF inside learning folds."
+      ]
+    }
+  },
+  "artifacts_audit": {
+    "all_clean": true,
+    "artifacts": {
+      "src/geometry/outputs/phase2_dev_candidates.pkl": {
+        "exists": true,
+        "unique_ids": 2766,
+        "exact_2766_dev_train": true,
+        "audit_id_leaks": 0,
+        "test_id_leaks": 0,
+        "clean": true
+      },
+      "src/crystallography/outputs/phase2_dev_cryst_features.pkl": {
+        "exists": true,
+        "unique_ids": 2766,
+        "exact_2766_dev_train": true,
+        "audit_id_leaks": 0,
+        "test_id_leaks": 0,
+        "clean": true
+      },
+      "src/solver/outputs/phase2_dev_merged.pkl": {
+        "exists": true,
+        "unique_ids": 2766,
+        "exact_2766_dev_train": true,
+        "audit_id_leaks": 0,
+        "test_id_leaks": 0,
+        "clean": true
+      },
+      "src/solver/outputs/phase2_dev_summary.csv": {
+        "exists": true,
+        "unique_ids": 2766,
+        "exact_2766_dev_train": true,
+        "audit_id_leaks": 0,
+        "test_id_leaks": 0,
+        "clean": true
+      },
+      "src/learning/outputs/phase2_oof_predictions.csv": {
+        "exists": false
+      }
+    }
+  },
+  "codebase_leak_audit": {
+    "files_scanned": 43,
+    "clean": true,
+    "findings": []
+  }
+}
