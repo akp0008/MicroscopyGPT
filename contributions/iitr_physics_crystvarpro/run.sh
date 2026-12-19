@@ -6,7 +6,8 @@ set -euo pipefail
 #
 # Provenance & Pinned Checksums:
 #   Source Repository:       https://github.com/akp0008/MicroscopyGPT
-#   Release Tag:             v1.0.0
+#   Release Asset Tag:       v1.0.0
+#   Source Code Ref:         v1.0.1 (packaging commit on top of v1.0.0-frozen-science)
 #   Frozen Science Commit:   988c9e465b0d51157e9288a56e36e93ddd26b5f7 (tag: v1.0.0-frozen-science)
 #   Model Bundle Asset:      https://github.com/akp0008/MicroscopyGPT/releases/download/v1.0.0/phase3_model_bundle.pkl
 #   Model Bundle SHA256:     968c1cf29f3288540bcb8eb8b2b2ea56b5cc9761a7684d7acd9694e6dee16900
@@ -17,7 +18,7 @@ set -euo pipefail
 #   1. Inside a MicroscopyGPT repository checkout (`../../scripts/make_submission.sh` present).
 #   2. Standalone inside `jarvis_leaderboard/contributions/iitr_physics_crystvarpro/`:
 #      clones `https://github.com/akp0008/MicroscopyGPT.git` at pinned ref `MICROSCOPYGPT_REF`
-#      (default `v1.0.0`), downloads & SHA256-verifies the frozen bundle and target-stripped
+#      (default `v1.0.1`), downloads & SHA256-verifies the frozen bundle and target-stripped
 #      test inputs, regenerates all 352 predictions, and verifies `max_abs_diff == 0.0` against
 #      `AI-AtomGen-stem_a-c2db-test-mae.csv.zip` without touching test ground-truth targets.
 
@@ -25,7 +26,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CANDIDATE_REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 MICROSCOPYGPT_GIT_URL="${MICROSCOPYGPT_GIT_URL:-https://github.com/akp0008/MicroscopyGPT.git}"
-MICROSCOPYGPT_REF="${MICROSCOPYGPT_REF:-v1.0.0}"
+MICROSCOPYGPT_REF="${MICROSCOPYGPT_REF:-v1.0.1}"
 
 if [ -z "${PYTHON_BIN:-}" ]; then
   if command -v python3 >/dev/null 2>&1 && python3 -c "import numpy, scipy, sklearn, pandas, PIL, ase" >/dev/null 2>&1; then

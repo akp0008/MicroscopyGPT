@@ -59,7 +59,7 @@ From a completely empty directory (with zero pre-existing `.pkl` caches or local
 
 ```bash
 # 1. Clone repository & install inference dependencies (Python 3.8 - 3.11)
-git clone https://github.com/akp0008/MicroscopyGPT.git
+git clone -b v1.0.1 https://github.com/akp0008/MicroscopyGPT.git
 cd MicroscopyGPT
 pip install -r requirements-inference.txt
 

@@ -37,9 +37,8 @@ Please confirm whether this reproducible scalar lattice-a entry qualifies for th
 
 ### Clean-Checkout Reproduction Command
 ```bash
-git clone https://github.com/akp0008/MicroscopyGPT.git
+git clone -b v1.0.1 https://github.com/akp0008/MicroscopyGPT.git
 cd MicroscopyGPT
-git checkout v1.0.0
 pip install -r requirements-inference.txt
 bash scripts/make_submission.sh /tmp/repro_test.csv.zip
 python3 scripts/verify_frozen_predictions.py \
