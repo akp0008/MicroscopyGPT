@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download and extract pinned HuggingFace dataset `knc6/microscopygpt-c2db-stem` with strict test quarantine.
+"""Download and extract pinned HuggingFace dataset `knc6/microscopygpt-c2db-stem`.
 
 Pinned HuggingFace Dataset Revision:
   Repository: knc6/microscopygpt-c2db-stem
@@ -11,12 +11,13 @@ Pinned Split Parquets & SHA256 Digests:
   - train (`data/train-00000-of-00001.parquet`, 3,155 rows):
       SHA256 = f42c8853b99fac8c1d114baa1621f220171a6e4ee7967cf0b0ce5538df2cdddd
 
-STRICT TEST QUARANTINE GUARANTEE:
-  - When extracting `test`, this script reads ONLY columns `["id", "image", "question"]` via
-    `pyarrow.parquet.read_table(parquet_path, columns=["id", "image", "question"])`.
-  - Columns `answer` and `messages` are NEVER projected or read from the test parquet.
-  - Populates `data/raw/extracted/test_inputs.jsonl` + `data/raw/extracted/test_images/*.png`
-    compatible with `src.data_interface.loader.load_test_inputs()`.
+Split Separation:
+  - `--split train` downloads and verifies only `train-00000-of-00001.parquet`
+    (`3,155` records) for training reproduction and does not download the test split.
+  - `--split test` downloads `test-00000-of-00001.parquet`, projects only columns
+    `["id", "image", "question"]` via `pyarrow.parquet.read_table(...)` (omitting
+    `answer` and `messages`), and writes `data/raw/extracted/test_inputs.jsonl`
+    plus `data/raw/extracted/test_images/*.png` for `load_test_inputs()`.
 """
 
 import argparse

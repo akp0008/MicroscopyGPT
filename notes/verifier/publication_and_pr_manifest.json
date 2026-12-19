@@ -1,0 +1,60 @@
+{
+  "recorded_at_utc": "2026-12-19T07:39:28Z",
+  "public_source_repo_url": "https://github.com/akp0008/MicroscopyGPT",
+  "release_tag_url": "https://github.com/akp0008/MicroscopyGPT/releases/tag/v1.0.0",
+  "release_asset_url": "https://github.com/akp0008/MicroscopyGPT/releases/download/v1.0.0/phase3_model_bundle.pkl",
+  "release_asset_bytes": 332128023,
+  "frozen_model_bundle_sha256": "968c1cf29f3288540bcb8eb8b2b2ea56b5cc9761a7684d7acd9694e6dee16900",
+  "pull_request_url": "https://github.com/atomgptlab/jarvis_leaderboard/pull/55",
+  "pull_request_number": 55,
+  "pull_request_base": "atomgptlab/jarvis_leaderboard:develop (abe047f2d23b55c526a0a4f8b9a97e642acca857)",
+  "pull_request_head": "akp0008:add-iitr-physics-crystvarpro-c2db-stem-a (34699c694b8b1badf09f8f2ee9ab5bc9da791110)",
+  "frozen_scientific_commit_sha": "988c9e465b0d51157e9288a56e36e93ddd26b5f7",
+  "frozen_scientific_tag": "v1.0.0-frozen-science",
+  "published_packaging_commit_sha": "de7282617df9d0d712dd4ef0a5f0839bd7ff9f50",
+  "published_packaging_tag": "v1.0.1",
+  "frozen_prediction_archive_sha256": "a1d0927688bc324262b3cc514fa5259221e04cf10c15f3da44865b4a20fba446",
+  "clean_checkout_repro_verified": true,
+  "clean_checkout_max_abs_diff_A": 0.0,
+  "ci_status": {
+    "github_actions_state": "action_required (first-time external contributor approval gate)",
+    "workflows": [
+      {
+        "name": "Rebuild",
+        "run_id": 50460742973,
+        "conclusion": "action_required",
+        "url": "https://github.com/atomgptlab/jarvis_leaderboard/actions/runs/50460742973"
+      },
+      {
+        "name": "Test AI Installations",
+        "run_id": 50460742969,
+        "conclusion": "action_required",
+        "url": "https://github.com/atomgptlab/jarvis_leaderboard/actions/runs/50460742969"
+      },
+      {
+        "name": "Test ES Installations",
+        "run_id": 50460743057,
+        "conclusion": "action_required",
+        "url": "https://github.com/atomgptlab/jarvis_leaderboard/actions/runs/50460743057"
+      },
+      {
+        "name": "Test FF Installations",
+        "run_id": 50460742967,
+        "conclusion": "action_required",
+        "url": "https://github.com/atomgptlab/jarvis_leaderboard/actions/runs/50460742967"
+      },
+      {
+        "name": "Test QC Installations",
+        "run_id": 50460742966,
+        "conclusion": "action_required",
+        "url": "https://github.com/atomgptlab/jarvis_leaderboard/actions/runs/50460742966"
+      }
+    ],
+    "mergeable": true
+  },
+  "pending_maintainer_actions": [
+    "1. Maintainer clicks \"Approve and run\" on GitHub Actions workflows for first-time contributor PR #55.",
+    "2. Maintainer validates official rebuild.py test MAE (locally reproduced post-freeze at 0.0083 A) and merges PR #55 into develop.",
+    "3. Maintainer responds to the PR inquiry confirming whether a reproducible scalar lattice-a entry qualifies for the extended MicroscopyGPT award (< 0.01 A tier)."
+  ]
+}

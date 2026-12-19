@@ -1,7 +1,7 @@
 # Phase 1 Geometry Report — Physical Image Formation, Subpixel 2D Periodicity & Multi-Basis Candidate Generation
 
-**Owner**: `@geometry` (`src/geometry/`, `notes/geometry/`)  
-**Data Separation & Independence**: Zero test targets, zero test assistant messages, zero competitor test predictions, zero external C2DB lookups, and zero contact with `@crystallography` during Phase 1. All empirical training-data evaluations strictly use `dev_train_ids` (`n = 2,766` from `data/splits/splits_v1.json`), leaving `audit_ids` (`n = 389`) 100% untouched.
+**Module Scope**: `src/geometry/`, `notes/geometry/`  
+**Data Separation & Independence**: Zero test targets, zero test assistant messages, zero competitor test predictions, and zero external C2DB lookups; performed independently of the crystallographic module audit during Phase 1. All empirical training-data evaluations strictly use `dev_train_ids` (`n = 2,766` from `data/splits/splits_v1.json`), leaving `audit_ids` (`n = 389`) completely untouched.
 
 ---
 
@@ -40,13 +40,13 @@ Tracing `vision_dataset.py:100-213, 298-402` step-by-step:
    - `final_image = scipy.ndimage.gaussian_filter(noisy_image, sigma=1)` (returning `uint8`).
    - **Quantitative Confirmation**:
      * Post-clipping `sigma = 1` blur attenuates `255` peak apices to **`242–252` (median `246`)**, matching 100% of released train/test images.
-     * On an empty all-zero frame (`0/0 -> NaN -> uint8 0`), half-clipped $\max(0, \mathcal{N}(0, 0.02))$ has pre-blur std $21.05$ uint8 units; 2D Gaussian blur ($\sigma_b = 1.0$, variance reduction $1/(4\pi \sigma_b^2)$) yields theoretical std $21.05 / \sqrt{4\pi} = \mathbf{5.94}$ and median $\sim \mathbf{13.4}$, matching the 13 low-signal images (`std = 5.86–6.01`, `median = 13.0`) to 3 significant digits!
+     * On an empty all-zero frame (`0/0 -> NaN -> uint8 0`), half-clipped $\max(0, \mathcal{N}(0, 0.02))$ has pre-blur std $21.05$ uint8 units; 2D Gaussian blur ($\sigma_b = 1.0$, variance reduction $1/(4\pi \sigma_b^2)$) yields theoretical std $21.05 / \sqrt{4\pi} = \mathbf{5.94}$ and median $\sim \mathbf{13.4}$, matching the 13 low-signal images (`std = 5.86–6.01`, `median = 13.0`) to 3 significant digits.
 
 ### 1.3 Four Critical `atoms -> cvn_atoms -> Surface([001])` vs `caption(atoms)` Discrepancies
 In `vision_dataset.py:337-360` vs `425`, the image is rendered from `Surface(atoms=atoms.get_conventional_atoms, indices=[0,0,1])`, whereas the target `a` in the caption comes from `get_crystal_string_t(atoms)` on the **raw input `atoms`**:
 1. **Caption Rounding (`{0:.2f}`)**: `vision_dataset.py:285` rounds target `a, b, c` to `0.01` Å (`Uniform(-0.005, +0.005)` Å discrepancy vs the unrounded rendered structure; irreducible continuous-vs-caption MAE floor $= 0.0025$ Å).
 2. **Orthorhombic Conventional Axis Sorting (`spacegroup.py:363, 400`)**: For orthorhombic crystals (`P` and `C`), `conventional_standard_structure` enforces `a_conv <= b_conv` before rendering. Thus, in the rendered image, `min(a, b)` always lies along `rows` and `max(a, b)` along `cols`, **even when the target caption has `a > b`**.
-3. **Monoclinic Unique-Axis-`b` Vacuum Rotation (`spacegroup.py:504-565`)**: When a 2D crystal has $\gamma \in [117^\circ, 119^\circ]$ ($\neq 120^\circ$, e.g. distorted `MXO` / `ZrSeI` / `V3S2X2`), `spglib` classifies it as monoclinic with unique axis `c` and rotates the `~19–24` Å vacuum axis into `b_conv` (horizontal image `cols`) while rotating one in-plane lattice vector out-of-plane along `z`!
+3. **Monoclinic Unique-Axis-`b` Vacuum Rotation (`spacegroup.py:504-565`)**: When a 2D crystal has $\gamma \in [117^\circ, 119^\circ]$ ($\neq 120^\circ$, e.g. distorted `MXO` / `ZrSeI` / `V3S2X2`), `spglib` classifies it as monoclinic with unique axis `c` and rotates the `~19–24` Å vacuum axis into `b_conv` (horizontal image `cols`) while rotating one in-plane lattice vector out-of-plane along `z`.
    - When the thin edge-on monolayer misses the central `12.75` Å crop, it produces **all 13 blank noise-only train images** (`11` in `dev_train`, `2` in `audit`).
    - When the edge-on monolayer intersects the crop, it produces **1D vertical monolayer stripes** (`5` `a != b` records in `dev_train`) where `b` is measurable along `rows` to `< 0.005` Å, while `a` is parallel to the electron beam `z` (unprojected in 2D).
 4. **Spglib Tolerance Symmetrization (`spacegroup.py:164`)**: `Spacegroup3D(..., symprec=1e-2, angle_tolerance=5)` idealizes slightly distorted near-hexagonal cells (e.g. `Br4Hf4S4` with $a=7.09, b=7.13, \gamma=119^\circ$) to exact hexagonal $a_{\text{conv}} = (a+b)/2 = 7.11$ Å prior to rendering, creating a $\sim 0.02$ Å physical gap between rendered image and unrefined caption on 3 `dev_train` records.
@@ -59,7 +59,7 @@ In `vision_dataset.py:337-360` vs `425`, the image is rendered from `Surface(ato
 Auditing `features.py`, `prepare_data.py`, `check_hint.py`, and `make_submission.py` reveals 8 cascading precision breakdowns:
 1. **`MIN_OVERLAP = 0.30` Large-Cell Blindness (`features.py:7, 66`)**: Zeroing `z[N < 0.30 * H * W] = 0` cuts off axial translations $> 0.70 \times 256 \times 0.05 = 8.96$ Å and $60^\circ$ hexagonal/oblique vectors $> 6.84$ Å. On `dev_train` records with $a \ge 6.5$ Å, BrezelSTEM's raw hint MAE degrades to **`0.7323` Å**.
 2. **`REL_THR = 0.99` Integer-Grid Peak Rejection (`features.py:8, 75`)**: Rejecting any autocorrelation peak whose **unrefined integer-grid sample** falls below `0.99 * best` discards the second basis vector `v` whenever `v` lands near a half-pixel offset or has lower overlap (`108 / 2,766` `dev_train` images return `v = None`, plus `13` return `(None, None)`).
-3. **Axis-Identity & Orientation Destruction (`features.py:33-44, 122-127`)**: `_reduce(u, v)` enforces `|u| <= |v|` and discards 2D vector coordinates `(uy, ux)`. On the `374` `dev_train` records with `a > b`, BrezelSTEM's raw `a` hint suffers **`MAE = 1.5841` Å**! Discarding orientation also destroys the $45^\circ$ geometric signature of $P4/nmm$ `n`-glide projected cells ($u = a/\sqrt{2}$ at $45^\circ$) and centered-rectangular rhombic vectors.
+3. **Axis-Identity & Orientation Destruction (`features.py:33-44, 122-127`)**: `_reduce(u, v)` enforces `|u| <= |v|` and discards 2D vector coordinates `(uy, ux)`. On the `374` `dev_train` records with `a > b`, BrezelSTEM's raw `a` hint suffers **`MAE = 1.5841` Å**. Discarding orientation also destroys the $45^\circ$ geometric signature of $P4/nmm$ `n`-glide projected cells ($u = a/\sqrt{2}$ at $45^\circ$) and centered-rectangular rhombic vectors.
 4. **Heavy-Sublattice / Glide / Light-Atom Blindness**: Looking only at `ZNCC >= 0.99 * best` without testing translation MSE against the noise floor or generating $\sqrt{2}, \sqrt{3}, 2\times$ superlattices locks onto `a/2`, `a/sqrt(2)`, or `a/sqrt(3)` (e.g. heavy-halide sublattices in `MX3` / `CrI3` or $z$-projected glides in `FeSe` / `PbO`).
 5. **Single-Lag 1D 3-Point Parabolic Bias & No Matched Filtering (`features.py:19-30`)**: Fits independent 1D 3-point parabolas on noisy `var=0.02` ZNCC at the single shortest lag `vecs[0]`, ignoring cross-curvature, Gaussian+Lorentzian probe shape, and $2\mathbf{u}, 3\mathbf{u}, 4\mathbf{u}$ multi-lag regression leverage (only `53.15%` of `dev_train` raw hints fall within `0.005` Å).
 6. **2-Decimal Text Truncation & Stochastic VLM Re-emission (`features.py:146`)**: Formats hints as `a={:.2f}A b={:.2f}A gamma={:.0f}` text fed to a 2B LoRA VLM (`Qwen2-VL-2B-Instruct`).
@@ -78,10 +78,10 @@ We implemented three complementary subpixel 2D periodicity estimators plus conse
    - **Split-Window Fourier Phase Interferometry**: Evaluates left/right and top/bottom half-window DTFTs referenced to the same origin $((W-1)/2, (H-1)/2)$, verifying $\cos(\Delta \phi_{h,k}) \approx +1$ across harmonics.
 2. **Estimator 2 — Exact Overlap-Normalized 2D Autocorrelation + Analytical Cubic B-Spline Multi-Lag Regression (`estimate_autocorrelation_lattice`)**:
    - Uses 3 forward `rfft2` and 4 inverse `irfft2` calls on a zero-padded $512 \times 512$ grid (`min_overlap_pixels = 1200`, supporting lags up to `12.5` Å) to compute exact local-overlap ZNCC and exact translation MSE $E_{\text{trans}}(\Delta) = \frac{1}{N(\Delta)}\sum (I(\mathbf{x}+\Delta)-I(\mathbf{x}))^2$, eliminating triangle-envelope inward bias.
-   - **Zero-Phase Matched Wiener Pre-Filter + Separable 4-Tap Analytical Cubic B-Spline ESM Registration (`ContinuousTranslationScorer`)**: When high-frequency pixel noise (`var=0.02, sigma=1`) is detected via 2D checkerboard MAD (`hf_laplacian_std > 0.8`), applies a symmetric zero-phase $\sigma = 2.0$ px Gaussian matched filter (commuting identically with translation $\implies$ zero bias, $4\times$ lower gradient noise since probe width is $10$ px!), refines peaks via Efficient Second-order Minimization (ESM) on exact separable 4-tap cubic B-splines (`18x` faster than `scipy.ndimage.map_coordinates`, matching to $5.7 \times 10^{-12}$), and solves weighted multi-lag least squares across integer lattice vectors $(m, n)$.
+   - **Zero-Phase Matched Wiener Pre-Filter + Separable 4-Tap Analytical Cubic B-Spline ESM Registration (`ContinuousTranslationScorer`)**: When high-frequency pixel noise (`var=0.02, sigma=1`) is detected via 2D checkerboard MAD (`hf_laplacian_std > 0.8`), applies a symmetric zero-phase $\sigma = 2.0$ px Gaussian matched filter (commuting identically with translation, giving zero bias and $4\times$ lower gradient noise given the $10$ px probe width), refines peaks via Efficient Second-order Minimization (ESM) on exact separable 4-tap cubic B-splines (`18x` faster than `scipy.ndimage.map_coordinates`, matching to $5.7 \times 10^{-12}$), and solves weighted multi-lag least squares across integer lattice vectors $(m, n)$.
 3. **Estimator 3 — Subpixel Atomic-Column Peak Localization + Matched-Species Displacement Clustering (`estimate_realspace_columns`)**:
    - Locates interior column apices via $5 \times 5$ Gaussian-weighted log-quadratic WLS fits, clusters pairwise displacements strictly among intensity- and mass-matched columns (same atomic species/site), refines cluster vectors via B-spline ESM, and regresses $(\mathbf{u}_1, \mathbf{u}_2)$ (gracefully falling back to 1D periodicity when $b > 12.75$ Å FOV or on edge-on stripes).
-4. **Commensurate Superlattice Promotion**: Tests `2x_u1`, `2x_u2`, `c2x2_sqrt2`, `2x2`, and hexagonal `sqrt3xsqrt3_R30` ($\mathbf{u}_1+\mathbf{u}_2, 2\mathbf{u}_1-\mathbf{u}_2$) against the empirical per-image noise floor, directly detecting heavy-anion pseudo-periods (such as $\text{CrI}_3$, where the $I$ sublattice has $133\times$ stronger FFT power than the true $\sqrt{3}\times\sqrt{3}$ cell!).
+4. **Commensurate Superlattice Promotion**: Tests `2x_u1`, `2x_u2`, `c2x2_sqrt2`, `2x2`, and hexagonal `sqrt3xsqrt3_R30` ($\mathbf{u}_1+\mathbf{u}_2, 2\mathbf{u}_1-\mathbf{u}_2$) against the empirical per-image noise floor, directly detecting heavy-anion pseudo-periods (such as $\text{CrI}_3$, where the $I$ sublattice has $133\times$ stronger FFT power than the true $\sqrt{3}\times\sqrt{3}$ cell).
 
 ### 3.1 Synthetic Ground-Truth Precision Benchmark (Exact Unrounded `a`, Exact `STEMConv` Physics)
 Saved in `src/geometry/outputs/phase1_synthetic_eval.json` (`10` physical C2DB archetypes + `50` randomized continuous-period hexagonal/rectangular/oblique crystals spanning $a \in [2.45, 10.40]$ Å):
@@ -90,13 +90,13 @@ Saved in `src/geometry/outputs/phase1_synthetic_eval.json` (`10` physical C2DB a
 |---|---|---|
 | `realspace_columns` Basis MAE / Median (Å) | **`0.00075` / `0.00019`** | **`0.01044` / `0.00839`** |
 | `autocorr` Basis MAE / Median (Å) | **`0.00116` / `0.00025`** | `0.09172` / **`0.00834`** |
-| `fourier_comb` Basis MAE / Median (Å) | `0.20509` / `0.13751` (`0.00043` on $<4.5$ Å!) | `0.32234` / `0.12811` |
+| `fourier_comb` Basis MAE / Median (Å) | `0.20509` / `0.13751` (`0.00043` on $<4.5$ Å) | `0.32234` / `0.12811` |
 | Small-Cell ($< 5.5$ Å) Consensus Basis MAE (Å) | **`0.00264`** (median **`0.00023`**) | **`0.00527`** |
-| **Candidate-Oracle `a` MAE (Å)** | **`0.00046` Å (`0.46` mÅ — $4.3\times$ below `< 0.002` Å target!)** | **`0.00490` Å** |
+| **Candidate-Oracle `a` MAE (Å)** | **`0.00046` Å (`0.46` mÅ, $4.3\times$ below `0.002` Å target)** | **`0.00490` Å** |
 | **Candidate-Oracle `a` Median AE (Å)** | **`0.000091` Å (`0.09` mÅ)** | **`0.00240` Å** |
 | **Candidate-Oracle `a` P95 (Å)** | **`0.00108` Å** (`98% < 0.002` Å) | **`0.01743` Å** (`92% < 0.01` Å) |
 
-All 10 deterministic physical archetypes (`MoS2`, `hBN`, `Rect a>b`, `CenteredRect`, `P4/nmm n-glide FeSe`, `CrI3 sqrt(3) superlattice`, `Large oblique 8.93 Å`, `VeryLarge 10.84 Å`, `1D b=15.2 Å > FOV`, `Invisible H 2x supercell`) achieve **`0.000015 – 0.000380` Å** error on clean `uint8` `STEMConv` and **`0.000066 – 0.005463` Å** under full `var=0.02, sigma=1` noise+blur!
+All 10 deterministic physical archetypes (`MoS2`, `hBN`, `Rect a>b`, `CenteredRect`, `P4/nmm n-glide FeSe`, `CrI3 sqrt(3) superlattice`, `Large oblique 8.93 Å`, `VeryLarge 10.84 Å`, `1D b=15.2 Å > FOV`, `Invisible H 2x supercell`) achieve **`0.000015 – 0.000380` Å** error on clean `uint8` `STEMConv` and **`0.000066 – 0.005463` Å** under full `var=0.02, sigma=1` noise+blur.
 
 > **Signal-Processing Finding on Windowed Fourier Bias**: Even with exact continuous DTFT and multi-harmonic optimization, when $a \ge 6.0$ Å ($< 2.1$ repeats across $12.75$ Å), the Hann window FWHM ($\sim 6.4$ Å) encloses $\le 1$ unit cell, causing the windowed spectrum to converge toward the **intra-cell motif form factor** (`0.08 – 0.34` Å bias), whereas overlap-normalized real-space B-spline matching remains unbiased (`0.00019` Å median) down to $1.18$ repeats ($10.84$ Å).
 
@@ -106,7 +106,7 @@ All 10 deterministic physical archetypes (`MoS2`, `hBN`, `Rect a>b`, `CenteredRe
 
 Preserving exact 2D physical vectors `(vx, vy)` and orientation angles (`cos_x` to simulation X = image `rows`, `cos_y` to simulation Y = image `cols`), `generate_lattice_a_candidates` produces a deduplicated (`1.5e-4` Å tolerance), physically tagged candidate set (mean `45.0` candidates/image) covering:
 - Length-ordered (`prim_short`, `prim_long`) and orientation-ordered (`prim_x_aligned`, `prim_y_aligned`) primitive vectors;
-- Strict physical-axis periodicities (`direct_axis_x`, `direct_axis_y`, `lattice_axis_x`, `lattice_axis_y` — automatically resolving $P4/nmm$ `n`-glide $45^\circ$ square projections and `Pmmn` / `C2mm` centered cells!);
+- Strict physical-axis periodicities (`direct_axis_x`, `direct_axis_y`, `lattice_axis_x`, `lattice_axis_y`, resolving $P4/nmm$ `n`-glide $45^\circ$ square projections and `Pmmn` / `C2mm` centered cells);
 - Unimodular & small-integer combinations $|m\mathbf{u}_1 + n\mathbf{u}_2|$ (`unimod_sum`, `unimod_diff`, `unimodular_comb`);
 - Centered-rectangular $\leftrightarrow$ hexagonal/rhombic conversions (`centered_rect_2ux`, `centered_rect_2uy`, `hex_to_orthorhombic_sqrt3`, `orthorhombic_to_hex_inv_sqrt3`, `hex_2_inv_sqrt3`, `centered_rhombic_half_diag`);
 - Superlattice / weak-Z / axial-glide multipliers (`superlattice_2x`, `sublattice_half`, `superlattice_sqrt2`, `sublattice_inv_sqrt2`, `superlattice_3x`, `sublattice_third`) plus `detected_superlattice` / `alt_estimator_basis`.
@@ -120,16 +120,16 @@ Saved in `src/geometry/outputs/phase1_dev_train_eval.json` (`0` audit IDs touche
 | **Non-empty images** | **2,755** | **`0.00162`** | **`0.00067`** | **99.85%** | **99.82%** | **99.46%** | **96.66%** | **96.66% / 99.75%** (`MAE 0.00069`) |
 | **Top-view 2D images** (excl. 11 blank + 5 edge-on stripes) | **2,750** | **`0.00118`** | **`0.00067`** | **100.00%** | **100.00%** | **99.64%** | **96.84%** | **96.84% / 99.93%** |
 | Isotropic `a == b` | 2,087 | `0.00126` | `0.00055` | 99.95% | 99.95% | 99.86% | 98.47% | 98.47% / 99.95% |
-| Anisotropic `a > b` | 374 | **`0.00178`** | `0.00109` | **100.00%** | **100.00%** | **98.66%** | **93.05%** | vs BrezelSTEM `1.5841` Å! |
-| Anisotropic `a < b` (incl. 9 blank + 5 edge-on) | 305 | `0.01499` | `0.00138` | 96.39% | 95.41% | 94.10% | 85.25% | (`100% <= 0.021` Å on top-view!) |
+| Anisotropic `a > b` | 374 | **`0.00178`** | `0.00109` | **100.00%** | **100.00%** | **98.66%** | **93.05%** | vs BrezelSTEM `1.5841` Å |
+| Anisotropic `a < b` (incl. 9 blank + 5 edge-on) | 305 | `0.01499` | `0.00138` | 96.39% | 95.41% | 94.10% | 85.25% | `100% <= 0.021` Å on top-view |
 | Small $a < 4.0$ Å | 1,593 | `0.00162` | `0.00054` | 99.87% | 99.87% | 99.87% | 98.43% | — |
 | Medium $4.0 \le a < 6.5$ Å | 937 | `0.00292` | `0.00080` | 99.47% | 99.47% | 98.93% | 94.87% | — |
-| Large $a \ge 6.5$ Å | 236 | `0.01081` | `0.00101` | 97.88% | 96.61% | 94.07% | 87.29% | vs BrezelSTEM `0.7323` Å! |
+| Large $a \ge 6.5$ Å | 236 | `0.01081` | `0.00101` | 97.88% | 96.61% | 94.07% | 87.29% | vs BrezelSTEM `0.7323` Å |
 
-### 4.2 Complete Attribution of All 16 `dev_train` Residuals $> 0.021$ Å (Zero Unexplained Failures!)
+### 4.2 Complete Attribution of All 16 `dev_train` Residuals $> 0.021$ Å
 1. **11 / 16 (`low_signal = True`)**: Blank pure-noise frames (`max <= 56, std ~ 5.9`) caused by monoclinic `gamma = 117..119` (`10` records) or orthorhombic axis permutation (`F2Na2O2`, `1` record) placing vacuum in-plane with zero atoms in the `12.75` Å FOV. Must be predicted by composition/formula prior (`is_low_signal` flag provided).
-2. **5 / 16 (`is_edge_on_stripe = True`)**: Monoclinic edge-on 1D monolayer stripes (`I4O4Ti4`, `I4O4Zr4`, `Cl4O4Ti4`, `Cl4Hf4O4`, `I4Se4Zr4`, all $\gamma \in [117^\circ, 119^\circ]$), where `conventional_standard_structure` left `b` in-plane along `rows` (measured by our `superlattice_2x` candidate to **`0.000 - 0.007` Å of `b`**!) and rotated `a` parallel to the viewing beam `z`. Flagging `is_edge_on_stripe = True` allows `@learning` / `@solver` to apply a composition-conditioned `(b - a)` monoclinic offset ($\Delta \approx -0.06\text{ to }-0.42$ Å) directly to the measured `b`!
-3. **Across all `2,750 / 2,750` (`100.00%`) genuine top-view 2D images**: Maximum oracle error is **`0.0210` Å** (the 3 `spglib`-symmetrized `MXS` records where rendered $(a+b)/2$ differs from unrefined caption $a$ by $0.020$ Å), and **`99.64%` (`2,740 / 2,750`) have a geometric candidate within $\le 0.010$ Å** (`96.84%` exact to `0.00` Å after `0.01` Å caption rounding!).
+2. **5 / 16 (`is_edge_on_stripe = True`)**: Monoclinic edge-on 1D monolayer stripes (`I4O4Ti4`, `I4O4Zr4`, `Cl4O4Ti4`, `Cl4Hf4O4`, `I4Se4Zr4`, all $\gamma \in [117^\circ, 119^\circ]$), where `conventional_standard_structure` left `b` in-plane along `rows` (measured by our `superlattice_2x` candidate to **`0.000 - 0.007` Å of `b`**) and rotated `a` parallel to the viewing beam `z`. Flagging `is_edge_on_stripe = True` allows downstream selection and regression stages to apply a composition-conditioned `(b - a)` monoclinic offset ($\Delta \approx -0.06\text{ to }-0.42$ Å) directly to the measured `b`.
+3. **Across all `2,750 / 2,750` (`100.00%`) genuine top-view 2D images**: Maximum oracle error is **`0.0210` Å** (the 3 `spglib`-symmetrized `MXS` records where rendered $(a+b)/2$ differs from unrefined caption $a$ by $0.020$ Å), and **`99.64%` (`2,740 / 2,750`) have a geometric candidate within $\le 0.010$ Å** (`96.84%` exact to `0.00` Å after `0.01` Å caption rounding).
 
 ---
 
@@ -139,7 +139,7 @@ Saved in `src/geometry/outputs/phase1_dev_train_eval.json` (`0` audit IDs touche
   - `src/geometry/periodicity.py` (`estimate_periodicity`, `ContinuousTranslationScorer`, `estimate_fourier_comb`, `estimate_autocorrelation_lattice`, `estimate_realspace_columns`)
   - `src/geometry/candidates.py` (`generate_lattice_a_candidates` — orientation-preserving multi-basis generator)
   - `src/geometry/synthetic_benchmark.py` & `src/geometry/evaluate_train.py` (reproducible benchmarks + JSON outputs in `src/geometry/outputs/`)
-- **High-Leverage Phase 2 Signals for `@solver` & `@learning`**:
-  1. **Zero-phase $\sigma=2.0$ px matched pre-filtering before B-spline registration** cuts continuous oracle MAE on `dev_train` from `0.00345` Å (visual) / `82.3% <= 0.005` Å to **`0.00162` Å (visual) / `96.66% <= 0.005` Å** (`0.00069` Å after 2-decimal rounding!).
-  2. **2-Decimal Grid Snapping (`round(pred, 2)`)**: Because 100% of AtomGPT structure captions format `a` with `"{0:.2f}"`, snapping high-confidence single-mode geometric predictions to the `0.01` Å grid eliminates the `0.0025` Å uniform caption-rounding floor (`96.66%` exact `0.00` Å oracle rate!).
+- **Phase 2 Integration Signals**:
+  1. **Zero-phase $\sigma=2.0$ px matched pre-filtering before B-spline registration** reduces continuous oracle MAE on `dev_train` from `0.00345` Å (visual) / `82.3% <= 0.005` Å to **`0.00162` Å (visual) / `96.66% <= 0.005` Å** (`0.00069` Å after 2-decimal rounding).
+  2. **2-Decimal Grid Snapping (`round(pred, 2)`)**: Because 100% of AtomGPT structure captions format `a` with `"{0:.2f}"`, snapping high-confidence single-mode geometric predictions to the `0.01` Å grid eliminates the `0.0025` Å uniform caption-rounding floor (`96.66%` exact `0.00` Å oracle rate).
   3. **Explicit `is_low_signal` (11 dev-train) & `is_edge_on_stripe` (8 dev-train) routing**: Route `is_low_signal` purely to composition prior, and route `is_edge_on_stripe` to measured in-plane `b` minus learned monoclinic `MXO/MXSe` `(b - a)` correction.

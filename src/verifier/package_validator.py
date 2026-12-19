@@ -1,9 +1,9 @@
 """CI-exact JARVIS-Leaderboard package validator & Phase 2 anti-leak / falsification auditor.
 
 Mirrors ``external/jarvis_leaderboard/jarvis_leaderboard/rebuild.py`` and
-``jarvis_leaderboard/tests/test_build.py`` line-by-line (WITHOUT ever exposing or
-reading test ground-truth values), and audits Phase 1 #19 / Phase 2 artifacts for
-strict ``audit_ids`` (`n=389`) and ``test`` (`n=352`) isolation.
+``jarvis_leaderboard/tests/test_build.py`` line-by-line (without exposing or
+reading test ground-truth values), and audits Phase 1 / Phase 2 artifacts for
+``audit_ids`` (`n=389`) and ``test`` (`n=352`) isolation.
 
 CLI Usage:
     /usr/bin/python3.8 -m src.verifier.package_validator --audit-cryst-p1
@@ -55,11 +55,11 @@ def _load_split_sets(splits_path: Path = SPLITS_PATH) -> Tuple[Set[str], Set[str
 
 
 def audit_crystallography_phase1_and_phase2(root_dir: Path = REPO_ROOT) -> Dict[str, Any]:
-    """Audit #19 (`src/crystallography/`) and any Phase 2 crystallography artifacts for `audit_ids` threshold leakage.
+    """Audit Phase 1 (`src/crystallography/`) and Phase 2 crystallography artifacts for `audit_ids` threshold isolation.
 
     Specifically checks:
-    1. What #19 ran on (`3,155` full train in exploratory Phase 1 prior to splits integration) and which
-       hardcoded empirical numbers existed in `src/crystallography/transform_chain.py`.
+    1. Which exploratory Phase 1 analysis ran on the full 3,155-record training set prior to split integration
+       and which empirical constants existed in `src/crystallography/transform_chain.py`.
     2. Re-verifies on `dev_train_ids` ONLY (`n=2,766`, zero `audit_ids` touched) whether the square-`AB`
        rocksalt vs `P4/mmm` separation and `V-H` blank MXene / Group-4 `M4X4Y4` families exist purely inside
        `dev_train_ids` without relying on `audit_ids`.
@@ -537,7 +537,7 @@ def run_phase2_oof_verification_and_falsification(
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="CI-exact JARVIS-Leaderboard package validator & Phase 2 auditor.")
-    ap.add_argument("--audit-cryst-p1", action="store_true", help="Run #19 / Phase 2 crystallography threshold leak audit.")
+    ap.add_argument("--audit-cryst-p1", action="store_true", help="Run Phase 1 / Phase 2 crystallography threshold isolation audit.")
     ap.add_argument("--audit-phase2-oof", type=str, default=None, help="Run full Phase 2 OOF verification & falsification battery.")
     ap.add_argument("--validate-contrib", type=str, default=None, help="Validate a jarvis_leaderboard contribution folder.")
     ap.add_argument("--allow-three-col", action="store_true", help="Allow legacy 3-column id,target,prediction CSV header.")

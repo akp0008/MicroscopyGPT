@@ -1,0 +1,26 @@
+{
+  "verified_at_utc": "2026-12-19T07:14:09Z",
+  "clean_checkout_dir": "/tmp/clean_checkout_verify (removed post-verification)",
+  "cloned_repo_url": "https://github.com/akp0008/MicroscopyGPT.git",
+  "verified_tag": "v1.0.1",
+  "verified_packaging_commit_sha": "de7282617df9d0d712dd4ef0a5f0839bd7ff9f50",
+  "frozen_scientific_commit_sha": "988c9e465b0d51157e9288a56e36e93ddd26b5f7",
+  "live_release_asset_url": "https://github.com/akp0008/MicroscopyGPT/releases/download/v1.0.0/phase3_model_bundle.pkl",
+  "live_release_bundle_sha256_verified": "968c1cf29f3288540bcb8eb8b2b2ea56b5cc9761a7684d7acd9694e6dee16900",
+  "live_hf_test_parquet_commit_sha": "0db756fb10712364f3f870e17dea2ae18442ee37",
+  "live_hf_test_parquet_sha256_verified": "201cf7642223d581acd99882147585457aa400621c59621974984029f003ea5d",
+  "test_targets_read": false,
+  "inference_wall_time_seconds": 591.95,
+  "target_free_prediction_verification": {
+    "passed": true,
+    "n_rows": 352,
+    "exact_id_order_match": true,
+    "max_abs_diff_A": 0.0,
+    "mean_abs_diff_A": 0.0,
+    "candidate_zip_sha256": "a1d0927688bc324262b3cc514fa5259221e04cf10c15f3da44865b4a20fba446",
+    "reference_zip_sha256": "a1d0927688bc324262b3cc514fa5259221e04cf10c15f3da44865b4a20fba446",
+    "expected_frozen_zip_sha256": "a1d0927688bc324262b3cc514fa5259221e04cf10c15f3da44865b4a20fba446",
+    "exact_zip_sha256_match": true,
+    "exact_inner_csv_sha256_match": true
+  }
+}

@@ -1,9 +1,9 @@
 """Phase 3 pre-freeze auditor, one-time locked `audit_ids` (`n=389`) gate, and submission verifier.
 
 SAFETY INTERLOCK:
-  - `audit_ids` (`n=389`) are STRICTLY PROTECTED and CANNOT be evaluated unless
-    `--mode run-locked-audit` AND `--authorize-one-time-audit-gate` are BOTH passed
-    after explicit `@coordinator` freeze authorization.
+  - `audit_ids` (`n=389`) are held out and cannot be evaluated unless
+    `--mode run-locked-audit` and `--authorize-one-time-audit-gate` are both passed
+    at model freeze.
   - Default `--mode audit-phase3-oof` evaluates ONLY `dev_train_ids` (`n=2,766`), scans
     all Phase 3 source modules for zero test/audit leakage AND zero per-material hardcoding,
     and checks binary bundle isolation + live inference determinism.
@@ -417,8 +417,8 @@ def run_one_time_locked_audit_evaluation(
     """ONE-TIME pre-freeze evaluation on the 389 untouched `audit_ids` (requires explicit gate flag)."""
     if not authorize_gate:
         raise PermissionError(
-            "LOCKED AUDIT INTERLOCK: Refusing to touch `audit_ids` without explicit "
-            "--authorize-one-time-audit-gate from @coordinator!"
+            "Locked audit interlock: refusing to evaluate `audit_ids` without "
+            "--authorize-one-time-audit-gate."
         )
 
     # Pre-flight guarantee: verify model bundle contains ZERO audit_ids and ZERO test_ids before running!
@@ -469,7 +469,7 @@ def run_one_time_locked_audit_evaluation(
     out_json_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
 
     md_text = "\n\n".join([
-        "# One-Time Locked Audit Split (`n = 389`) Evaluation Report (`@verifier`)",
+        "# One-Time Held-Out Audit Split (`n = 389`) Evaluation Report",
         f"- **Timestamp (UTC)**: `{result['timestamp_utc']}`",
         f"- **Frozen Dev-Train Bundle**: `{bundle_path}` (`0` `audit_ids` / `0` `test` IDs verified in binary)",
         f"- **Inference Runtime**: `{result['wall_time_seconds']:.2f} s` (`{result['ms_per_image']:.1f} ms/img`)",
@@ -507,7 +507,7 @@ def main() -> None:
         choices=["selftest", "audit-phase3-oof", "run-locked-audit", "verify-submission-package"],
         default="selftest",
     )
-    ap.add_argument("--authorize-one-time-audit-gate", action="store_true", help="Explicit @coordinator gate flag.")
+    ap.add_argument("--authorize-one-time-audit-gate", action="store_true", help="Explicit freeze-gate authorization flag.")
     ap.add_argument("--bundle-path", type=str, default=str(REPO_ROOT / "src" / "learning" / "outputs" / "phase3_model_bundle.pkl"))
     ap.add_argument("--use-calibrated", action="store_true", help="Use L1 residual-calibrated candidate coordinates (`use_calibrated=True`).")
     ap.add_argument("--oof-csv", type=str, default=str(REPO_ROOT / "src" / "learning" / "outputs" / "phase3_oof_predictions.csv"))

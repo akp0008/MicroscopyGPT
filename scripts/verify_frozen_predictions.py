@@ -9,9 +9,9 @@ Verifies:
   5. Inner CSV SHA256 and outer `.csv.zip` SHA256 match against the frozen archive
      (`a1d0927688bc324262b3cc514fa5259221e04cf10c15f3da44865b4a20fba446`).
 
-STRICT QUARANTINE GUARANTEE:
-  - Never reads any test ground-truth targets, benchmark files, or quarantined parquets.
-  - Never computes any test score or error against labels.
+Scope:
+  - Compares archive structure, test ID ordering, numeric prediction values, and SHA256 digests only.
+  - Does not read test ground-truth targets, benchmark archives, or test caption/message fields.
 """
 
 import argparse

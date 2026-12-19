@@ -28,7 +28,7 @@ jarvis_leaderboard/contributions/<contribution_name>/
 ### 1.2 Official Test IDs & Ordering
 - `c2db_stem_a.json` contains exactly two split dictionaries: `"train"` (**3,155** entries) and `"test"` (**352** entries).
 - **100% Exact ID & Order Match**:
-  - `set(bench["test"].keys()) == set(hf_test["id"])` (`True`, 352 unique string IDs, e.g. `<Formula>-<12hex>_1x1x1_001`, NO `test-` prefix!).
+  - `set(bench["test"].keys()) == set(hf_test["id"])` (`True`, 352 unique string IDs, e.g. `<Formula>-<12hex>_1x1x1_001`, without a `test-` prefix).
   - `list(bench["test"].keys()) == list(hf_test["id"])` (`True`, identical row order).
   - Same 100% exact set and order match holds on `"train"` (3,155 unique string IDs).
 - **Subtle `rebuild.py` Merge Caveat**:
@@ -48,7 +48,7 @@ jarvis_leaderboard/contributions/<contribution_name>/
   if metric == "mae":
       res = round(mean_absolute_error(df["actual"], df["prediction"]), 4)
   ```
-- **`rebuild.py` NEVER reads a `target` column from the submitted CSV!** Across the entire `jarvis_leaderboard` repository:
+- **`rebuild.py` does not read a `target` column from the submitted CSV.** Across the `jarvis_leaderboard` repository:
   - **2,069** contribution CSVs use **`id,prediction`** (matching `docs/guide/guide.md` line 101).
   - **713** contribution CSVs (including all 34 existing `AI-AtomGen` contributions) use `id,target,prediction` only because legacy `make_submission.py` / `make_atomgen.py` scripts copied `target` out of `benchmarks/`.
 - **Quarantine Recommendation**: Format our submission CSV with header **`id,prediction`** (2 columns). It is 100% compatible with `rebuild.py` and guarantees that our submission generator never reads `c2db_stem_a.json.zip["test"]` even at packaging time.
@@ -59,7 +59,7 @@ GitHub Actions CI (`.github/workflows/test_build.yml`) runs `pytest` on `jarvis_
 - `metadata.json` **must** include ALL 9 of the following keys (combining `check_metadata_info_exists()` lines 532–542 AND `get_metric_value()` lines 273–276):
   1. `"model_name"`: string
   2. `"team_name"`: string
-  3. `"date_submitted"`: string (e.g. `"12-20-2026"` — **warning**: not checked by `check_metadata_info_exists()`, so omitting it causes `KeyError` inside `get_metric_value()` during `rebuild_pages()`!)
+  3. `"date_submitted"`: string (e.g. `"12-20-2026"` — note: not checked by `check_metadata_info_exists()`, so omitting it causes `KeyError` inside `get_metric_value()` during `rebuild_pages()`).
   4. `"author_email"`: string containing `"@"`
   5. `"project_url"`: string URL
   6. `"git_url"`: list of string URLs (or string URL)
@@ -79,14 +79,14 @@ GitHub Actions CI (`.github/workflows/test_build.yml`) runs `pytest` on `jarvis_
 
 3. **Train-Split Target Quantization Fact (`0.01 Å` Grid)**:
    - Verified across all 3,155 `"train"` entries in `c2db_stem_a.json`: **100% of ground-truth `a` targets match the 2-decimal rounded training caption `a` to `0.000000 Å`** (`327` have 1 decimal digit, `2,828` have 2 decimal digits, zero entries have $>2$ decimal digits).
-   - Mathematical implication for L1 loss: For any target $Y \in 0.01\mathbb{Z}$, the Bayes-optimal L1 point estimate $\arg\min_{\hat{y} \in \mathbb{R}} \mathbb{E}[|Y - \hat{y}| \mid x]$ (the posterior median) always lies on $0.01\mathbb{Z}$ (up to ties when cumulative probability hits $0.5$ exactly). This should be validated strictly out-of-fold on dev-train once continuous subpixel estimators reach $< 0.005\text{ Å}$ precision.
+   - Mathematical implication for L1 loss: for a discrete target $Y \in 0.01\mathbb{Z}$, a point estimator minimizing expected absolute error $\mathbb{E}[|Y - \hat{y}| \mid x]$ (the posterior median) always has a minimizer on $0.01\mathbb{Z}$ (up to ties when cumulative probability hits $0.5$ exactly). Under a fitted candidate-mixture distribution, `posterior_grid_l1_optimal` selects the point on $0.01\mathbb{Z}$ minimizing expected absolute error, validated out-of-fold on `dev_train`.
 
 ---
 
 ## 2. Technical Acceptance vs. Announced Award Eligibility
 
 ### 2.1 Technical Acceptance by `jarvis_leaderboard` CI (`rebuild.py`)
-- **100% Verified**: `rebuild.py`, `specialized_benchmarks.py` (which only groups `Tc_*` benchmarks in `AtomGenBench.md`, not `c2db_stem*`), and `tests/test_build.py` iterate independently over each `*.csv.zip` present in `contributions/<name>/`.
+- Verified against `rebuild.py`, `specialized_benchmarks.py` (which only groups `Tc_*` benchmarks in `AtomGenBench.md`, not `c2db_stem*`), and `tests/test_build.py`, which iterate independently over each `*.csv.zip` present in `contributions/<name>/`.
 - A contribution directory containing **only** `AI-AtomGen-stem_a-c2db-test-mae.csv.zip`, `metadata.json`, and `run.sh` passes every automated `rebuild.py` and GitHub Actions CI check and populates the `AI/AtomGen/c2db_stem_a` leaderboard table cleanly.
 
 ### 2.2 Award Eligibility Ambiguity (Scalar-Only vs. Full Structure Generation)

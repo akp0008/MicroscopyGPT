@@ -1,8 +1,8 @@
-# Phase 1 Report — Splits, Leak-Free Composition/Image Features, Learning Baselines & Hybrid OOF Candidate Selector (`@learning`)
+# Phase 1 Learning Report — Splits, Leak-Free Composition/Image Features, Learning Baselines, and Hybrid OOF Candidate Selector
 
 ## Executive Summary
 
-Strict out-of-fold evaluation on all **2,766 locked `dev_train_ids`** (`0` audit IDs and `0` test targets ever touched; `data/splits/splits_v1.json`) demonstrates massive, orthogonal synergy between physics/geometry and leak-free learning:
+Strict out-of-fold evaluation on all **2,766 locked `dev_train_ids`** (`0` audit IDs and `0` test targets ever touched; `data/splits/splits_v1.json`) demonstrates strong, complementary gains from combining physics/geometry with leak-free learning:
 
 | Regime (All `2,766` `dev_train_ids`) | `rep_folds` MAE (Å) | `group_folds` MAE (Å) | Visual-Only (`2,755`) `rep` / `grp` MAE (Å) | `<= 0.01` Å (`rep` all / vis) | `<= 0.05` Å (`rep` all / vis) |
 |---|---:|---:|---:|---:|---:|
@@ -17,12 +17,12 @@ Strict out-of-fold evaluation on all **2,766 locked `dev_train_ids`** (`0` audit
 | **Hybrid — Discrete-Continuous Posterior Median (Bayes-optimal L1)** | **`0.0178`** | **`0.0224`** | **`0.01240` / `0.01634`** | **`94.9%` / `95.3%`** | **`98.5%` / `98.9%`** |
 | **Hybrid — Posterior Median + Continuous L1 Calibration** | **`0.0177`** | **`0.0223`** | **`0.01230` / `0.01625`** | **`95.2%` / `95.6%`** | **`98.5%` / `98.9%`** |
 | *Diagnostic: `round(PostMed + L1 Cal, 2)` (2-decimal caption grid)* | **`0.0166`** | **`0.0211`** | — | *(75.3% exact `0.00` Å)* | — |
-| Upper Bound — `@solver` Candidate Oracle | `0.0127` | `0.0127` | `0.00345` / `0.00345` | `98.0%` / `98.4%` | `99.4%` / `99.8%` |
+| Upper Bound — Solver Candidate Oracle | `0.0127` | `0.0127` | `0.00345` / `0.00345` | `98.0%` / `98.4%` | `99.4%` / `99.8%` |
 
 Key Phase 1 milestones achieved strictly out-of-fold:
-- **Both intermediate milestones (`< 0.10` Å and `< 0.05` Å) are decisively beaten** on both representative CV (`0.0177` Å all / `0.0123` Å visual-only) and strict out-of-composition grouped CV (`0.0223` Å all / `0.0163` Å visual-only). One held-out `rep_fold` (`fold_1`, `n=551`) already reached **`0.0074` Å MAE** (`< 0.01` Å).
+- **Both intermediate milestones (`< 0.10` Å and `< 0.05` Å) are surpassed** on both representative CV (`0.0177` Å all / `0.0123` Å visual-only) and strict out-of-composition grouped CV (`0.0223` Å all / `0.0163` Å visual-only). One held-out `rep_fold` (`fold_1`, `n=551`) reached **`0.0074` Å MAE** (`< 0.01` Å).
 - **20× MAE reduction over Geometry Alone** (`0.3517 -> 0.0177` Å) and **4.6× MAE reduction over Learning Alone** (`0.0815 -> 0.0177` Å), including a **65× error reduction on `a > b` anisotropic crystals** (`1.5501 -> 0.0239` Å) and matching the candidate oracle on `a < b` (`0.0875` vs `0.0879` Å) via composition fallback on blank noise frames.
-- **55.5% of the remaining `0.0178` Å error comes from just 24 records (0.87% of `dev_train`)**: `11` pure-noise blank frames (`0.00545` Å, `30.6%` of total AE) and `13` `a vs b` axis-swap cases (`0.00367` Å, `20.7%`). Together with upgrading continuous candidate precision (`0.00345 -> 0.00162` Å per `@geometry` #12), Phase 2 has a direct, quantified path below **`0.008` Å**.
+- **55.5% of the remaining `0.0178` Å error comes from just 24 records (0.87% of `dev_train`)**: `11` pure-noise blank frames (`0.00545` Å, `30.6%` of total AE) and `13` `a vs b` axis-swap cases (`0.00367` Å, `20.7%`). Together with upgrading continuous candidate precision (`0.00345 -> 0.00162` Å via the matched-filter B-spline pipeline in `src/geometry/`), Phase 2 has a quantified path below **`0.008` Å**.
 
 ---
 
@@ -57,7 +57,7 @@ All splits were constructed via `StratifiedGroupKFold` stratified on `(anisotrop
 
 ---
 
-## 2. Step B — Leak-Free Composition, Motif & Orientation-Preserving Image Features (`Direction E`)
+## 2. Step B — Leak-Free Composition, Motif & Orientation-Preserving Image Features
 
 ### 2.1 Composition Features & Strictly Nested-OOF Priors (`src/learning/composition_features.py`)
 - **127 deterministic physical/chemical features** computed strictly from the legally supplied reduced formula:
@@ -66,12 +66,12 @@ All splits were constructed via `StratifiedGroupKFold` stratified on `(anisotrop
   - Stoichiometry & chemical family indicators (`A, AB, AB2, AB3, A2B3, ABC, AB2C2, ABC3, MXene-like`, transition metal / chalcogen / halogen / oxide fractions).
 - **`OutOfFoldCompositionPriors`** (fit strictly inside training folds; nested inner 5-fold OOF inside each outer training fold to eliminate target leakage):
   - Empirical Bayes smoothed medians/means/stds and anisotropy priors `P(a==b), P(a>b), P(a<b)` by `reduced_formula`, `stoich_sig`, `z_stoich_sig`, `chem_prototype`, `anion_stoich`, and `period_stoich`.
-  - Regularized `HuberRegressor` over element fractions + `log(N_atoms)` (`0.6844` Å OOF MAE on `group_folds`) and inverse-distance-weighted `k-NN` median in standardized physical composition space (`0.4003` Å OOF MAE on `group_folds` with zero image!).
+  - Regularized `HuberRegressor` over element fractions + `log(N_atoms)` (`0.6844` Å OOF MAE on `group_folds`) and inverse-distance-weighted `k-NN` median in standardized physical composition space (`0.4003` Å OOF MAE on `group_folds` with zero image input).
 
 ### 2.2 Orientation-Preserving Image & Motif Features (`src/learning/image_features.py`)
 - **206 fast interpretable image features** extracted in **`8.66s`** total for all `2,766` dev-train images (`~90` ms/img single-threaded, parallelized over 24 CPU workers):
   - **Intensity & SNR**: quantiles, background MAD, peak SNR, `img_is_low_signal` (`img_max < 200`), coverage fractions.
-  - **Orientation-preserving 2D overlap-normalized autocorrelation**: 1D profiles along X (`dy=0`), Y (`dx=0`), and `±45°` diagonals (first, first-strong, and strongest subpixel parabolic peaks + `half/third` subharmonic ratios), explicit X-vs-Y signed diffs/ratios, C-centering detector `AC(dx/2, dy/2)` (directly distinguishing hexagonal centered-rectangular `(a*sqrt(3), a)` from primitive orthorhombic `(a, b)`!), non-collinear 2D basis `(u1, u2)` with X/Y-aligned lengths, and real-space symmetry scores (`ac_sym_diag`, `C4`, `C6`, `mirror_x`, `mirror_y`).
+  - **Orientation-preserving 2D overlap-normalized autocorrelation**: 1D profiles along X (`dy=0`), Y (`dx=0`), and `±45°` diagonals (first, first-strong, and strongest subpixel parabolic peaks + `half/third` subharmonic ratios), explicit X-vs-Y signed diffs/ratios, C-centering detector `AC(dx/2, dy/2)` (directly distinguishing hexagonal centered-rectangular `(a*sqrt(3), a)` from primitive orthorhombic `(a, b)`), non-collinear 2D basis `(u1, u2)` with X/Y-aligned lengths, and real-space symmetry scores (`ac_sym_diag`, `C4`, `C6`, `mirror_x`, `mirror_y`).
   - **Orientation-preserving 2D Hann-windowed FFT**: X vs Y axis spectral power & peaks, 12 angular wedges (`15°` bins over `[0°, 180°)`), 12 radial bands, top-4 2D spectral peaks, spectral symmetry indicators.
   - **Projected atomic column & local motif symmetry**: smoothed local maxima density, multimodal peak intensity quantiles, bright/medium/dim fractions & multiplicity ratio `n_peaks / n_bright`, directional all-peak and bright-peak nearest-neighbor X/Y spacings, and averaged local `49×49` bright-column motif rotational symmetry (`motif_sym_C2/C3/C4/C6/mirror/diag`).
 - **Cross-modal consistency ratios** (`extract_cross_modal_features`): ratios of visual periods/areas/column counts to composition-expected radii scale, formula area, visible atom counts, and nested-OOF priors.
@@ -93,7 +93,7 @@ Destroying X vs Y axis identity (replacing paired X/Y measurements with unordere
 ### 3.1 Architecture of the Hybrid Candidate Selector & Posterior Median (`src/learning/hybrid_selector.py`)
 Inside each outer training fold `tr_idx` (with nested inner 5-fold OOF inside `tr_idx` so zero validation label ever leaks across stages):
 1. **Stage 0 (Nested-OOF Priors + Auxiliary L1 Predictors)**: fits `OutOfFoldCompositionPriors`, composition-only `HistGBDT(loss='absolute_error')`, joint `HistGBDT` + scratch float32 `FastFloat32L1MLP` with linear skip connection, and conditional quantiles `(q25, q75)` for uncertainty scaling.
-2. **Stage 1 (Multi-View Candidate Scorers on `@solver`'s 39,228 dev-train candidates)**: builds a rich per-candidate feature vector combining all 30 legal `@solver` candidate metrics, `cand_type` indicators + fold-strict empirical hit priors, intra-image listwise competitive features (consensus cluster density within `±0.02 / ±0.05` Å, score gaps to image max, rank of distance to auxiliary learning/composition predictors), physical area-per-atom consistency (`basis_area / N_atoms`), image symmetry context, and composition contrast features. Trains three diverse scorers:
+2. **Stage 1 (Multi-View Candidate Scorers on the 39,228 Solver Dev-Train Candidates)**: builds a rich per-candidate feature vector combining all 30 legal solver candidate metrics, `cand_type` indicators + fold-strict empirical hit priors, intra-image listwise competitive features (consensus cluster density within `±0.02 / ±0.05` Å, score gaps to image max, rank of distance to auxiliary learning/composition predictors), physical area-per-atom consistency (`basis_area / N_atoms`), image symmetry context, and composition contrast features. Trains three diverse scorers:
    - `HGB_hit05`: `HistGradientBoostingClassifier` predicting `P(hit_0p05)`
    - `HGB_oracle`: `HistGradientBoostingClassifier` predicting `P(is_oracle_cand)`
    - `NumpyListwiseSoftmaxMLP`: 2-layer scratch MLP with residual skip trained directly under per-image **listwise soft Boltzmann cross-entropy** (`q_{i,k} ∝ exp(-cand_ae / 0.015)`).
@@ -121,7 +121,7 @@ Inside each outer training fold `tr_idx` (with nested inner 5-fold OOF inside `t
 | **Hybrid: PostMed + L1 Cal** | **0.0177** | **0.0030** | **0.007** | **0.010** | 3.090 | **95.2%** | **98.5%** | **98.7%** | **0.0064** | **0.0239** | **0.0875** |
 | Oracle: Candidate Oracle | 0.0127 | 0.0028 | 0.006 | 0.008 | 3.400 | 98.0% | 99.4% | 99.5% | 0.0034 | 0.0039 | 0.0879 |
 
-*Per-fold `rep_folds` `PostMed + L1 Cal` MAEs*: `fold_0 = 0.0144`, **`fold_1 = 0.0074`**, `fold_2 = 0.0294` (contains 5 of 11 blank noise frames!), `fold_3 = 0.0209`, `fold_4 = 0.0165` Å.
+*Per-fold `rep_folds` `PostMed + L1 Cal` MAEs*: `fold_0 = 0.0144`, **`fold_1 = 0.0074`**, `fold_2 = 0.0294` (contains 5 of 11 blank noise frames), `fold_3 = 0.0209`, `fold_4 = 0.0165` Å.
 *Visual-only (`n = 2,755`, excluding 11 noise-only blank frames)*: `geom_baseline = 0.34380`, `learn_aux_blend = 0.08819`, `hybrid_direct_l1_reg = 0.02638`, `hybrid_post_mean = 0.02009`, `hybrid_top1_map = 0.01318`, **`hybrid_post_median = 0.01240`**, **`hybrid_post_median_cal = 0.01230` Å** (`<=0.01: 95.61%`, `<=0.05: 98.87%`, vs `cand_oracle = 0.00345` Å).
 
 ### 3.3 Full Error Budget Table — `group_folds` (Strict Out-of-Composition CV, `n = 2,766`)
@@ -139,19 +139,19 @@ Inside each outer training fold `tr_idx` (with nested inner 5-fold OOF inside `t
 | **Hybrid: PostMed + L1 Cal** | **0.0223** | **0.0030** | **0.007** | **0.010** | 3.040 | **94.8%** | **98.3%** | **98.4%** | **0.0091** | **0.0277** | **0.1060** |
 | Oracle: Candidate Oracle | 0.0127 | 0.0028 | 0.006 | 0.008 | 3.400 | 98.0% | 99.4% | 99.5% | 0.0034 | 0.0039 | 0.0879 |
 
-*Visual-only `group_folds` (`n = 2,755`)*: `hybrid_top1_map = 0.01590`, `hybrid_post_mean = 0.02176`, `hybrid_post_median = 0.01634`, **`hybrid_post_median_cal = 0.01625` Å** (`<=0.01: 95.17%`, `<=0.05: 98.66%`). Notice how tightly `group_folds` tracks `rep_folds` (`0.0163` vs `0.0123` Å visual; and `learn_mlp_l1` is actually slightly better on `group_folds` `0.0803` vs `0.0815` Å!), proving genuine physical generalization to unseen chemical formulas.
+*Visual-only `group_folds` (`n = 2,755`)*: `hybrid_top1_map = 0.01590`, `hybrid_post_mean = 0.02176`, `hybrid_post_median = 0.01634`, **`hybrid_post_median_cal = 0.01625` Å** (`<=0.01: 95.17%`, `<=0.05: 98.66%`). Notice how tightly `group_folds` tracks `rep_folds` (`0.0163` vs `0.0123` Å visual; and `learn_mlp_l1` is slightly better on `group_folds`, `0.0803` vs `0.0815` Å), indicating physical generalization to unseen chemical formulas.
 
 ### 3.4 Why Learning Alone MLP Beat Trees, and Why Posterior Median Beats Mean & Direct Regression
 1. **Continuous MLP (`0.0815` Å) vs Axis-Aligned Trees (`0.1214` Å) on Learning Alone**: Axis-aligned trees quantize continuous subpixel periods (`ac_y_strong_pos`, `ac2d_u1_len`) into piecewise-constant staircases (`~0.04–0.06` Å floor), whereas our scratch L1 MLP with linear skip connection directly represents exact identity/ratio mappings `a = 1.0 * u_y` or `a = u_x / sqrt(3)` conditioned on symmetry and chemistry.
 2. **Posterior Median vs Posterior Mean (Bimodal L1 Failure Mode Confirmed)**:
    - On `rep_folds`, Posterior Median beats Posterior Mean by **`-0.00767` Å** (**195 wins vs 21 losses** on `|diff| > 0.01` Å); on `group_folds` by **`-0.00541` Å** (**199 wins vs 22 losses**).
-   - On bimodal/uncertain visual cases (`post_iqr > 0.10` Å, `n = 37` on `rep_folds`), Posterior Mean collapses to **`0.3698` Å** while Posterior Median achieves **`0.0827` Å** (`4.5×` better!). Concrete wins:
-     * `RuSe3` (`a=7.19, b=3.57`): Posterior Median `7.137` (`ae=0.053`) vs Mean `6.372` (`ae=0.818`) — mean sits in the forbidden valley between `a` and `b`!
+   - On bimodal/uncertain visual cases (`post_iqr > 0.10` Å, `n = 37` on `rep_folds`), Posterior Mean degrades to **`0.3698` Å** while Posterior Median achieves **`0.0827` Å** (`4.5×` better). Concrete wins:
+     * `RuSe3` (`a=7.19, b=3.57`): Posterior Median `7.137` (`ae=0.053`) vs Mean `6.372` (`ae=0.818`), where the mean sits in the low-density region between `a` and `b`.
      * `SbTe` (`a=5.99, b=5.99`): Posterior Median `5.983` (`ae=0.007`) vs Mean `5.374` (`ae=0.616`).
      * `IrS2` (`a=5.67, b=5.67`): Posterior Median `5.661` (`ae=0.009`) vs Mean `5.080` (`ae=0.590`).
 3. **Posterior Median vs Top-1 MAP**:
    - On `rep_folds`, Posterior Median beats Top-1 MAP overall (`0.0178` vs `0.0186` Å; visual `0.01240` vs `0.01318` Å) and cuts error on bimodal visual cases from `0.1408` to **`0.0827` Å** (e.g., `PC`: `a=2.94 -> PostMed=3.202` [`ae=0.262`] vs `MAP=4.947` [`ae=2.007`]; `VTe`: `a=3.79, b=3.52 -> PostMed=3.784` [`ae=0.006`] vs `MAP=3.520` [`ae=0.270`]).
-   - On `group_folds`, Top-1 MAP edges out raw Posterior Median by `0.00044` Å (`0.0220` vs `0.0224` Å) due to duplicate rival candidates near `5.79` Å on `InPd5Br2` pooling mass above the correct `4.09` Å MAP candidate (`p1=0.37`) — directly motivating **candidate-cluster deduplication before softmax** in Phase 2!
+   - On `group_folds`, Top-1 MAP edges out raw Posterior Median by `0.00044` Å (`0.0220` vs `0.0224` Å) due to duplicate rival candidates near `5.79` Å on `InPd5Br2` pooling mass above the correct `4.09` Å MAP candidate (`p1=0.37`), motivating **candidate-cluster deduplication before softmax** in Phase 2.
 4. **Continuous L1 Calibration & Caption-Grid Rounding**:
    - L1 residual calibration consistently trims MAE on hits (`ae <= 0.05` Å): `0.00361 -> 0.00352` Å (`rep_folds`) and `0.00366 -> 0.00357` Å (`group_folds`).
    - Quantizing final predictions to the verified 100% 2-decimal caption grid (`round(pred, 2)`) reduces `rep_folds` MAE from `0.01770 -> 0.01658` Å (`75.34%` exact `0.00` Å matches) and `group_folds` MAE from `0.02232 -> 0.02114` Å (`75.20%` exact `0.00` Å matches).
@@ -164,14 +164,14 @@ Inside each outer training fold `tr_idx` (with nested inner 5-fold OOF inside `t
 
 | Failure Mechanism | Count (`%` of 2,766) | MAE Contrib (Å) | Share of Total AE | Group MAE (Å) | Physical Root Cause & Phase 2 Fix |
 |---|---:|---:|---:|---:|---|
-| `noise_only_blank_frame` | 11 (0.40%) | **0.00545** | **30.63%** | 1.3709 | Monoclinic unique-axis-`b` rotation yields pure noise (`img_max < 200`). Unconditional `comp_only` blends `M4X4Y4` (`a~6.1–7.4`) with `1_1_1` Janus (`a~3.5`). **Fix**: condition fallback on `is_low_signal == 1` physics! |
-| `anisotropy_a_vs_b_swap` | 13 (0.47%) | **0.00367** | **20.65%** | 0.7818 | Orthorhombic `conventional_standard_structure` sorts `a_conv <= b_conv`, erasing axis order from image. **Fix**: stronger prototype/motif/Z-contrast & exact `@crystallography` basis rules. |
-| `exact_hit_le_0p01` | 2,626 (94.94%) | **0.00305** | **17.14%** | 0.0032 | Continuous measurement + `0.0025` Å caption rounding floor. **Fix**: upgrade candidates with `@geometry` #12 matched filter + B-spline polish (`0.00345 -> 0.00162` Å, `0.00069` Å rounded!). |
-| `multiplicity_mult_sqrt2` | 2 (0.07%) | **0.00158** | **8.87%** | 2.1837 | `Cu2WO4`, `CaMnSn` (`a=b, g=90` `45°` centered-square `sqrt(2)` ambiguity). **Fix**: Direction D motif BIC / `xpred` + `@crystallography` rules. |
-| `other_wrong_candidate` | 5 (0.18%) | **0.00116** | **6.51%** | 0.6413 | Complex/large cells (`Sn3Sb`, `PtSe3`). **Fix**: cluster-deduplicated listwise ranking + Direction D forward verification. |
+| `noise_only_blank_frame` | 11 (0.40%) | **0.00545** | **30.63%** | 1.3709 | Monoclinic unique-axis-`b` rotation yields pure noise (`img_max < 200`). Unconditional `comp_only` blends `M4X4Y4` (`a~6.1–7.4`) with `1_1_1` Janus (`a~3.5`). **Fix**: condition fallback on `is_low_signal == 1` physics. |
+| `anisotropy_a_vs_b_swap` | 13 (0.47%) | **0.00367** | **20.65%** | 0.7818 | Orthorhombic `conventional_standard_structure` sorts `a_conv <= b_conv`, erasing axis order from image. **Fix**: stronger prototype/motif/Z-contrast and crystallographic basis rules. |
+| `exact_hit_le_0p01` | 2,626 (94.94%) | **0.00305** | **17.14%** | 0.0032 | Continuous measurement + `0.0025` Å caption rounding floor. **Fix**: upgrade candidates with matched-filter B-spline polish (`0.00345 -> 0.00162` Å, `0.00069` Å rounded). |
+| `multiplicity_mult_sqrt2` | 2 (0.07%) | **0.00158** | **8.87%** | 2.1837 | `Cu2WO4`, `CaMnSn` (`a=b, g=90` `45°` centered-square `sqrt(2)` ambiguity). **Fix**: forward-model motif BIC / `xpred` + crystallographic rules. |
+| `other_wrong_candidate` | 5 (0.18%) | **0.00116** | **6.51%** | 0.6413 | Complex/large cells (`Sn3Sb`, `PtSe3`). **Fix**: cluster-deduplicated listwise ranking + forward-model verification. |
 | `multiplicity_mult_inv_sqrt3` | 1 (0.04%) | **0.00112** | **6.28%** | 3.0909 | `Te2Ir` (`a=7.08, b=7.93, g=116`): heavy Te sublattice picked `3.989` vs `7.085`. **Fix**: candidate-level forward-fit `xpred` residual + Z-contrast sublattice scoring. |
 | `anisotropy_b_multiplicity` | 5 (0.18%) | **0.00076** | **4.26%** | 0.4195 | Combined `a vs b` + sublattice factor (`TlTe2`). |
-| `small_residual_0p01_0p05` | 98 (3.54%) | **0.00051** | **2.85%** | 0.0143 | Large-cell / noisy subpixel drift. **Fix**: `@geometry` B-spline polish + `@solver` Direction D VarPro refinement. |
+| `small_residual_0p01_0p05` | 98 (3.54%) | **0.00051** | **2.85%** | 0.0143 | Large-cell / noisy subpixel drift. **Fix**: B-spline polish + forward-model VarPro refinement. |
 | `missing_candidate_oracle_miss` | 5 (0.18%) | **0.00050** | **2.82%** | 0.2773 | Monoclinic edge-on 1D stripes (`a` along `z` beam axis). **Fix**: explicit `is_edge_on_stripe` detector + conditioned fallback. |
 
 ### 4.2 Worst 20 OOF Errors (`rep_hybrid_post_median`, `n = 2,766`)
@@ -199,7 +199,7 @@ Inside each outer training fold `tr_idx` (with nested inner 5-fold OOF inside `t
 | 19 | `Cl4O4Zr4-...` | `ZrClO` | 6.50 | 6.61 | 119 | 5.547 | 5.547 | 5.547 | 3.850 | 0.953 | `fallback_comp` (0.00) | `noise_only_blank_frame` |
 | 20 | `Cr3MoTe8-...` | `Cr3Te8Mo` | 6.05 | 6.99 | 90 | 6.979 | 6.980 | 6.968 | 6.050 | 0.929 | `prim_long` (0.83) | `anisotropy_a_vs_b_swap` |
 
-*(Notice 8 of the top 19 worst errors are blank noise-only frames alone, and 6 are `a vs b` swaps!)*
+*(Notice 8 of the top 19 worst errors are blank noise-only frames alone, and 6 are `a vs b` swaps.)*
 
 ---
 
@@ -222,7 +222,7 @@ Inside each outer training fold `tr_idx` (with nested inner 5-fold OOF inside `t
   - `phase1_learning_only_oof.csv`, `phase1_learning_only_summary.json`
   - `phase1_hybrid_summary.json`, `phase1_error_diagnosis.json`, `phase1_oof_candidate_probs.pkl`, `dev_static_features.pkl`
 
-### Phase 2 Immediate High-Leverage Path to `< 0.01` Å
-1. **Physics-conditioned blank-frame & edge-on stripe fallback** (`-0.0050` Å): condition fallback strictly on `is_low_signal` / `is_edge_on_stripe` + composition (eliminating the `0.00545` Å `M4X4Y4` blank-frame bias!).
-2. **Integrate `@geometry` #12 matched-filter + B-spline polished candidates + `@solver` Direction D forward BIC/xpred features** (`-0.0020` to `-0.0030` Å): drops hit-candidate continuous floor from `0.0035` Å down to `~0.0010–0.0015` Å and resolves the `sqrt(2)` / `1/sqrt(3)` multiplicity errors (`Cu2WO4`, `CaMnSn`, `Te2Ir`).
-3. **Candidate-cluster deduplication before listwise softmax + exact `@crystallography` basis-mapping features + LightGBM/CatBoost/Torch-GPU ensemble** (`-0.0020` to `-0.0030` Å): improves calibration on uncertain/bimodal `a vs b` cases and pushes both `rep_folds` and `group_folds` cleanly below **`0.01` Å**.
+### Phase 2 Immediate Path to `< 0.01` Å
+1. **Physics-conditioned blank-frame & edge-on stripe fallback** (`-0.0050` Å): condition fallback strictly on `is_low_signal` / `is_edge_on_stripe` + composition (eliminating the `0.00545` Å `M4X4Y4` blank-frame bias).
+2. **Integrate matched-filter B-spline polished candidates (`src/geometry/`) and forward-model BIC/xpred features (`src/solver/`)** (`-0.0020` to `-0.0030` Å): reduces the hit-candidate continuous floor from `0.0035` Å to `~0.0010–0.0015` Å and resolves the `sqrt(2)` / `1/sqrt(3)` multiplicity errors (`Cu2WO4`, `CaMnSn`, `Te2Ir`).
+3. **Candidate-cluster deduplication before listwise softmax + crystallographic basis-mapping features + multi-family ensemble** (`-0.0020` to `-0.0030` Å): improves calibration on uncertain/bimodal `a vs b` cases and reduces both `rep_folds` and `group_folds` MAE below **`0.01` Å**.

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Frozen Phase 3 official test inference & JARVIS-Leaderboard submission packager.
+"""Frozen Phase 3 official test inference and JARVIS-Leaderboard submission packager.
 
-Strict Zero-Leakage Guarantee:
-  - Loads official test inputs strictly via `src.data_interface.loader.load_test_inputs(as_numpy=True)`.
-  - Passes ONLY `(image, question, composition)` tuples (`env.inputs`) to the frozen
+Input and output handling:
+  - Loads official test inputs via `src.data_interface.loader.load_test_inputs(as_numpy=True)`.
+  - Passes only `(image, question, composition)` tuples (`env.inputs`) to the frozen
     `Phase3Predictor` (`phase3_model_bundle.pkl`, `decision_mode="grid_l1_opt"`,
     `use_calibrated=True`, `route_edge_on_mxy=True`).
-  - Never accesses any ground-truth test files, quarantined parquets, or benchmark archives.
-  - Produces a deterministic ZIP archive containing sole member `AI-AtomGen-stem_a-c2db-test-mae.csv`
-    with exact 2-column header `id,prediction` in canonical test ID order.
+  - Does not read test ground-truth files, test caption/message fields, or benchmark target archives.
+  - Writes a deterministic ZIP archive containing sole member `AI-AtomGen-stem_a-c2db-test-mae.csv`
+    with 2-column header `id,prediction` in canonical test ID order.
 """
 
 import argparse

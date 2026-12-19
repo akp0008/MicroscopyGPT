@@ -1,5 +1,6 @@
-# Core scientific & ML dependencies (Python 3.8.10 verified)
-# Pure CPU, zero external pretrained weights; all models trained from scratch.
+# Core scientific and machine-learning dependencies for CrystVarPro-DualViewL1.
+# Exact versions verified on Ubuntu Linux x86_64 with Python 3.8.10 (CPU-only);
+# see requirements-inference.txt and requirements-train.txt for Python 3.8-3.11 environment notes.
 numpy==1.24.1
 scipy==1.10.1
 scikit-learn==1.3.2

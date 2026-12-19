@@ -1,12 +1,11 @@
-# Phase 1 Solver Report: Exact Forward Renderer, Geometric Baseline & Direction D Refinement
+# Phase 1 Solver Report: Forward Renderer, Geometric Baseline, and Joint Lattice-Motif Refinement
 
-**Agent:** `@solver`  
-**Workspace:** `/home/ayush/MicHack2026/MicroscopyGPT`  
-**Data Separation Audit:** Strictly zero access to official test targets, quarantined test files, competitor test predictions, external C2DB lookups, or `audit_ids` (`389` untouched records in `data/splits/splits_v1.json`). All predictive routines take strictly `(image, question, composition)` with `id` excluded.
+**Module Scope:** `src/solver/`  
+**Data Separation Audit:** Zero access to official test targets, quarantined test files, competitor test predictions, external C2DB lookups, or `audit_ids` (`389` held-out records in `data/splits/splits_v1.json`). All predictive routines take strictly `(image, question, composition)` with `id` excluded.
 
 ---
 
-## 1. Exact Fast Forward Renderer (`src/solver/forward_model.py` — Direction D)
+## 1. Fast Forward Renderer (`src/solver/forward_model.py`)
 
 ### 1.1 Code-Verified Physics Pipeline (`vision_dataset.py` + `stemconv.py` + `surface.py`)
 Reading `external/atomgpt/atomgpt/inverse_models/vision_dataset.py` (lines 33–443), `external/atomgpt/atomgpt/scripts/stemconv.py`, `external/jarvis/jarvis/analysis/defects/surface.py`, and `external/jarvis/jarvis/core/atoms.py` (`crop_square`) established the exact forward generator chain:
@@ -113,7 +112,7 @@ Saved artifacts: `src/solver/outputs/phase1_dev_candidates.csv.gz` (`39,228 × 4
 
 ---
 
-## 3. Direction D: Joint Lattice + Compact Motif Forward Refinement (`src/solver/refinement.py`)
+## 3. Joint Lattice and Compact-Motif Forward Refinement (`src/solver/refinement.py`)
 
 ### 3.1 Architecture
 - **Fast Cholesky-NNLS Variable Projection**: Reduces `(N_pix, K+1)` NNLS (`w_k >= 0, b >= 0`) to an exact `(K+1) × (K+1)` Cholesky-NNLS solve (`~30 µs`), embedded inside outer nonlinear Trust-Region Reflective Levenberg-Marquardt (`scipy.optimize.least_squares`).
@@ -122,7 +121,7 @@ Saved artifacts: `src/solver/outputs/phase1_dev_candidates.csv.gz` (`39,228 × 4
 - **Complexity Regularization + Withheld-Half Cross-Prediction**: Scores hypotheses via `left->right` and `top->bottom` withheld-half prediction MSE plus a BIC-like penalty on active column count `3*K_active + 1` and cell area `log(area)`.
 
 ### 3.2 Benchmark A: Synthetic Unrounded Ground Truth (Full `var=0.02, sigma=1` Noise + Blur + `uint8`)
-| Synthetic Case | True `(a, b)` (Å) | Brezel Err `(a, b)` | Phase 1 Err `(a, b)` | Direction D Err `(a, b)` | Dir-D `xpred` RMSE (/255) | `xpred R²` | Time (ms) |
+| Synthetic Case | True `(a, b)` (Å) | Brezel Err `(a, b)` | Phase 1 Err `(a, b)` | VarPro-LM Err `(a, b)` | VarPro-LM `xpred` RMSE (/255) | `xpred R²` | Time (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|
 | `Hex_MoS2` | (3.1843, 3.1843) | (0.00300, 0.00015) | (0.00059, 0.00065) | (0.00131, 0.00070) | 8.83 | 0.9642 | 1027 |
 | `Rect_PdClO` | (3.2912, 4.2937) | (0.00080, 0.00142) | (0.00132, 0.00053) | (0.00122, 0.00066) | 9.38 | 0.9647 | 546 |
@@ -138,20 +137,20 @@ Testing competing lattice hypotheses with both regularized `K <= 6` joint refine
 
 | Hypothesis | Full RMSE (/255) | `xpred` RMSE (/255) | Regularized BIC | Active `K` | Strict `K=8` Train Half | Strict `K=8` Test Half | Overfit Gap |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **`true_1x1` (Winner #1)** | 9.38 | **9.43** | **0.001516** | 3 | 9.02 | **9.30** | +0.27 |
+| **`true_1x1` (rank 1)** | 9.38 | **9.43** | **0.001516** | 3 | 9.02 | **9.30** | +0.27 |
 | `false_supercell_2x1` | 9.37 | 9.43 | 0.001694 | 6 | 9.32 | 9.52 | +0.20 |
 | `centered_half_diag` | 10.40 | 10.59 | 0.001832 | 3 | 10.28 | 10.62 | +0.33 |
 | `half_period_0.5x` | 40.49 | 41.30 | 0.026321 | 2 | 40.03 | 41.32 | +1.29 |
 | `wrong_mult_1.5x` | 39.73 | 54.15 | 0.045372 | 6 | 32.49 | **53.17** | **+20.68** |
 
 **Key findings:**
-- Regularized BIC + withheld-half cross-prediction cleanly ranks `true_1x1` **#1**, rejecting the `false_supercell_2x1` (double active `K = 6` vs `3`), rejecting `centered_half_diag` (`10.59` vs `9.43` RMSE — detecting `Cl`/`O` symmetry breaking), and exposing `wrong_mult_1.5x` with a massive **`+20.68` gray-level generalization gap** under an over-flexible `K=8` motif.
-- **Extreme Weak-Z Discrimination Limit (`W` Z=74 vs `S` Z=16, `Z^1.7` ratio = `13.6×`)**: On `WeakZ_Supercell`, a single faint `S` column contributes only `~0.1` gray levels to whole-image RMSE vs `8.6/255` noise floor (`1x` sublattice `xpred RMSE = 8.66` vs `2x` supercell `8.73`). Therefore, extreme `Z_max/Z_min` superlattices require localized site matched-filtering + composition-aware Z-contrast priors (`@learning`), not whole-image MSE alone.
+- Regularized BIC + withheld-half cross-prediction ranks `true_1x1` first, rejecting `false_supercell_2x1` (double active `K = 6` vs `3`), rejecting `centered_half_diag` (`10.59` vs `9.43` RMSE, detecting `Cl`/`O` symmetry breaking), and exposing `wrong_mult_1.5x` with a **`+20.68` gray-level generalization gap** under an over-flexible `K=8` motif.
+- **Extreme Weak-Z Discrimination Limit (`W` Z=74 vs `S` Z=16, `Z^1.7` ratio = `13.6×`)**: On `WeakZ_Supercell`, a single faint `S` column contributes only `~0.1` gray levels to whole-image RMSE vs the `8.6/255` noise floor (`1x` sublattice `xpred RMSE = 8.66` vs `2x` supercell `8.73`). Therefore, extreme `Z_max/Z_min` superlattices require localized site matched-filtering and composition-aware Z-contrast priors rather than whole-image MSE alone.
 
-### 3.4 Benchmark C: Direction D Refinement on Worst Phase 1 Dev-Train Large-Cell Errors
+### 3.4 Benchmark C: Forward-Model VarPro Refinement on Worst Phase 1 Dev-Train Large-Cell Errors
 Evaluated on the top 12 worst continuous measurement errors (`0.01 < oracle_ae <= 0.05` Å, `prim_short`/`prim_long`, all large cells `5.87 - 7.51` Å):
 
-| Dev-Train ID | Comp | Target `a` | Phase 1 `a` | Phase 1 AE | Dir-D `a` | Dir-D AE | Gain (Å) | `xpred R²` | Time (ms) |
+| Dev-Train ID | Comp | Target `a` | Phase 1 `a` | Phase 1 AE | VarPro-LM `a` | VarPro-LM AE | Gain (Å) | `xpred R²` | Time (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `Pb2Se6-2ca0de31` | PbSe3 | 5.94 | 5.9644 | 0.02435 | 5.9509 | **0.01086** | +0.01349 | 0.9510 | 924 |
 | `MoW3S8-2f6f133a` | MoW3S8 | 6.37 | 6.3920 | 0.02197 | 6.3915 | **0.02146** | +0.00050 | 0.9549 | 950 |
@@ -166,8 +165,8 @@ Evaluated on the top 12 worst continuous measurement errors (`0.01 < oracle_ae <
 | `Ir2Te4-bb900968` | Te2Ir | 6.43 | 6.4420 | 0.01197 | 6.4264 | **0.00364** | +0.00833 | 0.9436 | 732 |
 | `Pd2Br6-98b790a8` | PdBr3 | 7.02 | 7.0094 | 0.01056 | 7.0194 | **0.00061** | +0.00996 | 0.9521 | 591 |
 
-- **All 12 ungated**: Phase 1 MAE **`0.01524` Å** → Direction D MAE **`0.01137` Å** (`-25.4%`).
-- **Self-certified (`xpred R² >= 0.91`, `n = 8/12`)**: Phase 1 MAE **`0.01607` Å** → Direction D MAE **`0.00825` Å** (**`-48.7%`**, 7/8 improved, max regression only `0.00041` Å; with fallback to Phase 1 when `xpred R² < 0.91`, overall 12-case MAE drops to **`0.01003` Å**, `-34.2%`). Both drift cases (`HfZr3S8`, `Hf2P2Se6`) were cleanly flagged by `xpred R² < 0.90` because their 12-atom motifs exceed `K=6` columns!
+- **All 12 ungated**: Phase 1 MAE **`0.01524` Å** → VarPro-LM MAE **`0.01137` Å** (`-25.4%`).
+- **Self-certified (`xpred R² >= 0.91`, `n = 8/12`)**: Phase 1 MAE **`0.01607` Å** → VarPro-LM MAE **`0.00825` Å** (**`-48.7%`**, 7/8 improved, max regression `0.00041` Å; with fallback to Phase 1 when `xpred R² < 0.91`, overall 12-case MAE drops to **`0.01003` Å**, `-34.2%`). Both drift cases (`HfZr3S8`, `Hf2P2Se6`) were flagged by `xpred R² < 0.90` because their 12-atom motifs exceed `K=6` columns.
 
 ---
 
@@ -188,9 +187,9 @@ Evaluated on the top 12 worst continuous measurement errors (`0.01 < oracle_ae <
 
 ---
 
-## 5. High-Leverage Phase 2 Integration Priorities
+## 5. Phase 2 Integration Priorities
 
-1. **Basis Selection Dominates 94.4% of Phase 1 Error**: Since top-view 2D candidate oracle MAE is already **`0.00316` Å** (`100.00%` within `0.05` Å), combining `@crystallography`'s exact `atoms -> cvn_atoms -> Surface` inverse map + `@learning`'s OOF candidate probability selector & posterior median directly targets 94.4% of total error.
-2. **Integrate `@geometry`'s Zero-Phase `sigma=2.0` px Matched Pre-Filter + Separable Cubic B-Spline Multi-Lag Polish**: Cuts continuous noisy measurement error by ~2× (`<= 0.005` Å recall jumps from `82.4%` → **`96.8%`**, top-view oracle MAE from `0.00316` → `0.00118` Å, and `round(c, 2)` oracle MAE to **`0.00069` Å**).
-3. **Self-Certified Direction D Large-Cell Refinement (`xpred R² >= 0.91`)**: Apply `refine_lattice_and_motif` selectively on top-selected large-cell (`>= 5.75` Å) candidates with `K <= 10` (removing the `K=6` cap on 12-atom motifs!) to cut the remaining `0.015` Å large-cell tail nearly in half.
-4. **Explicit Handling of the 16 Non-Standard Frames (`11` blank + `5` edge-on stripes)**: Detect automatically via `is_low_signal` and `is_edge_on_stripe` (`horiz_ncc` absent / 1D vertical stripe) and route cleanly to `@learning`'s composition + visible-`b` prior (note: on the 5 edge-on stripes, `b` is measured accurately to `< 0.007` Å and `a ≈ b` within `0.06 - 0.41` Å!).
+1. **Basis Selection Dominates 94.4% of Phase 1 Error**: Since top-view 2D candidate oracle MAE is already **`0.00316` Å** (`100.00%` within `0.05` Å), combining the `atoms -> cvn_atoms -> Surface` crystallographic inverse map with the OOF candidate probability selector and posterior median directly targets 94.4% of total error.
+2. **Integrate Zero-Phase `sigma=2.0` px Matched Pre-Filter and Separable Cubic B-Spline Multi-Lag Polish (`src/geometry/`)**: Cuts continuous noisy measurement error by ~2× (`<= 0.005` Å recall increases from `82.4%` → **`96.8%`**, top-view oracle MAE from `0.00316` → `0.00118` Å, and `round(c, 2)` oracle MAE to **`0.00069` Å**).
+3. **Self-Certified Large-Cell VarPro-LM Refinement (`xpred R² >= 0.91`)**: Apply `refine_lattice_and_motif` selectively on top-selected large-cell (`>= 5.75` Å) candidates with `K <= 10` (relaxing the `K=6` cap on 12-atom motifs) to reduce the remaining `0.015` Å large-cell tail.
+4. **Explicit Handling of the 16 Non-Standard Frames (`11` blank + `5` edge-on stripes)**: Detect automatically via `is_low_signal` and `is_edge_on_stripe` (`horiz_ncc` absent / 1D vertical stripe) and route to the composition and visible-`b` prior (on the 5 edge-on stripes, `b` is measured to `< 0.007` Å and `a ≈ b` within `0.06 - 0.41` Å).
