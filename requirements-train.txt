@@ -1,0 +1,11 @@
+# Full Training-from-Scratch & Verification Dependencies for CrystVarPro-DualViewL1
+# Pure CPU, zero external pretrained weights; all models trained strictly from scratch
+# on locked dev_train_ids (n = 2,766) via `bash scripts/reproduce_training.sh`.
+# Exact environment verified on Python 3.8.10 (compatible with Python 3.8 - 3.11).
+numpy==1.24.1
+scipy==1.10.1
+scikit-learn==1.3.2
+pandas==1.5.2
+Pillow>=7.0.0,<11.0.0
+ase==3.22.1
+pyarrow>=10.0.0
