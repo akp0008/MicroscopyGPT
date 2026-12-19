@@ -87,7 +87,7 @@ bash scripts/reproduce_training.sh
 
 - **Frozen Scientific Commit (`v1.0.0-frozen-science`)**: `988c9e465b0d51157e9288a56e36e93ddd26b5f7`
   - Original pre-scoring commit freezing all predictive source modules, hyperparameters, validation reports, and `AI-AtomGen-stem_a-c2db-test-mae.csv.zip`.
-- **Release Packaging Commit (`v1.0.0`)**: Layered directly on top of `988c9e465b0d51157e9288a56e36e93ddd26b5f7` (`git diff v1.0.0-frozen-science..v1.0.0 -- src/ contributions/iitr_physics_crystvarpro/AI-AtomGen-stem_a-c2db-test-mae.csv.zip` shows **`0` changes** to any predictive module under `src/` or to the frozen prediction archive; adds only clean-checkout asset/dataset downloaders, target-free prediction verifier, split requirements files, and release documentation).
+- **Release Packaging Commits (`master` / `v1.0.0`)**: Layered directly on top of `988c9e465b0d51157e9288a56e36e93ddd26b5f7` with **`0` byte modifications** to `phase3_model_bundle.pkl`, any of the 16 frozen predictive/feature/solver/rule modules (`notes/verifier/frozen_code_and_bundle_sha256.json`), or the frozen prediction archive `AI-AtomGen-stem_a-c2db-test-mae.csv.zip` (adds only clean-checkout asset/dataset downloaders, target-free prediction verifier, split requirements files, optional `jarvis-tools` import guard in `src/crystallography/__init__.py` for standalone inference without `external/jarvis`, and release documentation).
 - **Versioned Model Bundle Release Asset (`v1.0.0`)**:
   - URL: `https://github.com/akp0008/MicroscopyGPT/releases/download/v1.0.0/phase3_model_bundle.pkl`
   - SHA256: `968c1cf29f3288540bcb8eb8b2b2ea56b5cc9761a7684d7acd9694e6dee16900` (`332,128,023` bytes)
