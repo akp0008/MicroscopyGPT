@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Phase G2 Full 10-Fold OOF Runner (5 rep_folds + 5 group_folds, n=2,766 each).
+"""10-fold OOF runner for CondCrystalFlow v2 (`5 rep_folds + 5 group_folds`, `n = 2,766` each).
 
-Trains CondCrystalFlow v2 on GPU strictly out-of-fold using persisted Factor-1 v3
-10-fold proposals (`factor1_v3_10fold.pkl`), saves all 10 self-contained checkpoints
-by default, and evaluates all three controlled refinement policies:
+Trains CondCrystalFlow v2 on GPU out-of-fold using persisted Factor-1 v3 proposals,
+saves all 10 checkpoints, and evaluates three refinement policies:
   1. RAW (single flow draw in Top-1 mode-clustered cell)
   2. FIXED-CELL REFINED (K=6 draws in Top-1 cell, refine_lattice=False)
-  3. GATED CELL-SWITCH REFINED (same-Z_mult rank-2 switching only on uncertain top-view frames)
+  3. GATED CELL-SWITCH REFINED (same-Z_mult rank-2 switching on uncertain top-view frames)
 """
 
 from __future__ import annotations

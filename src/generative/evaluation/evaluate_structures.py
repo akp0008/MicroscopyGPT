@@ -1,19 +1,15 @@
-"""Full 3D crystal structure evaluator and official AtomGen 7-file validator.
+"""3D crystal structure evaluator and 7-archive submission validator.
 
-Implements strict validation for reconstructed 3D crystal structures on the C2DB
-STEM inverse benchmark, matching the official `jarvis_leaderboard/rebuild.py`
-scoring mechanics (`Poscar.from_string` + `StructureMatcher(stol=0.5, angle_tol=10,
-ltol=0.3)`) while eliminating selection-bias blind spots on unmatched structures.
+Evaluates reconstructed 3D crystal structures on the C2DB STEM benchmark using the
+`jarvis_leaderboard/rebuild.py` scoring convention (`Poscar.from_string` and
+`StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)`), alongside parseability,
+steric clash, unit-cell multiplicity, and unmatched-structure diagnostics.
 
-Dual-environment compatibility:
-1. When `pymatgen` is available (e.g., Python 3.12 conda environment with `pymatgen`),
-   `backend="auto"` delegates directly to
-   `pymatgen.analysis.structure_matcher.StructureMatcher`.
-2. Inside minimal environments without `pymatgen` (e.g., Standard Sandbox
-   `/usr/bin/python3.8`), `backend="auto"` seamlessly falls back to an exact
-   crystallographic primitive-reduction, Niggli-reduction, unimodular lattice
-   alignment (`SL_3(Z)`), and periodic Hungarian site-matching implementation
-   built on `numpy`, `scipy`, `ase`, and `external/jarvis`.
+When `pymatgen` is installed, `backend="auto"` delegates to
+`pymatgen.analysis.structure_matcher.StructureMatcher`. When `pymatgen` is absent,
+`backend="auto"` uses a primitive-Niggli reduction, unimodular lattice alignment
+(`GL_3(Z)`), and periodic Hungarian site-matching implementation built on `numpy`,
+`scipy`, `ase`, and `jarvis`.
 """
 
 from __future__ import annotations
@@ -115,7 +111,7 @@ _NONZERO_SHIFTS_26 = _NEIGHBOR_SHIFTS_27[np.any(_NEIGHBOR_SHIFTS_27 != 0, axis=1
 
 @dataclass
 class ParsedCrystal:
-    """Validated 3D crystal representation parsed via `jarvis.io.vasp.inputs.Poscar`."""
+    """3D crystal representation parsed via `jarvis.io.vasp.inputs.Poscar`."""
 
     crystal_id: str
     escaped_poscar: str
@@ -161,11 +157,7 @@ def _valid_element_symbol(sym: str) -> bool:
 
 
 def canonical_reduced_formula(elements: Sequence[str]) -> Tuple[str, int, int]:
-    """Compute deterministic reduced chemical formula, reduced formula unit size, and Z_mult.
-
-    Uses alphabetical Hill-independent element sorting `El1_{c1}El2_{c2}...` so reduced
-    stoichiometry equivalence is exact and independent of external periodic-table tables.
-    """
+    """Compute alphabetical reduced chemical formula, reduced formula-unit atom count, and Z_mult."""
     if not elements:
         return "", 0, 0
     counts = Counter(elements)
@@ -242,11 +234,10 @@ def _matrix_from_lattice_parameters(
 def parse_poscar_strict(
     raw_or_escaped: str, crystal_id: str = ""
 ) -> Tuple[Optional[ParsedCrystal], Optional[str]]:
-    """Parse a POSCAR string using exact `rebuild.py` semantics (`Poscar.from_string`).
+    """Parse a POSCAR string using `jarvis.io.vasp.inputs.Poscar.from_string`.
 
-    Returns `(ParsedCrystal, None)` if valid and parseable by `rebuild.py` with
-    finite coordinates, valid chemical symbols, and positive volume; otherwise returns
-    `(None, error_reason)`.
+    Returns `(ParsedCrystal, None)` when coordinates are finite, element symbols are valid,
+    and cell determinant is positive; otherwise returns `(None, error_reason)`.
     """
     if not isinstance(raw_or_escaped, str) or not raw_or_escaped.strip():
         return None, "empty_prediction"
@@ -283,7 +274,6 @@ def parse_poscar_strict(
         and 0.5 < gamma < 179.5
     ):
         if det <= 0.0:
-            # Note: left-handed cells with negative determinant can also fail volume checks.
             return None, f"non_positive_determinant:{det:.6g}"
         return None, f"degenerate_cell_volume:{vol:.6g}"
 
@@ -323,7 +313,7 @@ def _get_cached_primitive_niggli(
 
 
 def compute_steric_metrics(crystal: ParsedCrystal) -> Dict[str, Any]:
-    """Compute exact 3D periodic minimum interatomic distance and covalent overlap flags."""
+    """Compute 3D periodic minimum interatomic distance and covalent overlap flags."""
     lat = crystal.lattice_mat
     elems = list(crystal.elements)
     frac = crystal.frac_coords
@@ -356,7 +346,7 @@ def compute_steric_metrics(crystal: ParsedCrystal) -> Dict[str, Any]:
 
     if n > 1:
         all_shifts_cart = _NEIGHBOR_SHIFTS_27 @ lat  # (27, 3)
-        # Pairwise difference for i < j across all 27 periodic neighbor cells
+        # Pairwise distances for i < j across all 27 periodic neighbor cells
         idx_i, idx_j = np.triu_indices(n, k=1)
         base_diff = cart[idx_j] - cart[idx_i]  # (P, 3)
         shifted = base_diff[:, None, :] + all_shifts_cart[None, :, :]  # (P, 27, 3)
@@ -384,7 +374,7 @@ def _reduce_to_primitive_niggli(
     frac_coords: np.ndarray,
     symprec_cart: float = 0.012,
 ) -> Tuple[np.ndarray, Tuple[str, ...], np.ndarray]:
-    """Reduce a crystal cell to its crystallographic primitive Niggli cell in pure NumPy/ASE."""
+    """Reduce a crystal cell to its primitive Niggli cell using NumPy and ASE."""
     lat = np.asarray(lattice_mat, dtype=np.float64).copy()
     elems = list(elements)
     frac = np.asarray(frac_coords, dtype=np.float64) % 1.0
@@ -564,7 +554,7 @@ def _sandbox_structure_matcher_detailed(
     angle_tol: float = 10.0,
     ltol: float = 0.3,
 ) -> Tuple[Optional[Tuple[float, float]], str]:
-    """Pure-sandbox `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)` with diagnostic reason."""
+    """NumPy/SciPy `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)` fallback with diagnostic status."""
     if pred.reduced_formula != target.reduced_formula:
         return None, "wrong_reduced_composition"
 
@@ -588,7 +578,6 @@ def _sandbox_structure_matcher_detailed(
     if not valid_U:
         return None, "lattice_mismatch_ltol_angletol"
 
-    # Sort sites canonically by species in both structures
     species_counts = Counter(el2)
     sorted_species = sorted(species_counts.keys(), key=lambda s: (species_counts[s], s))
     rarest_sp = sorted_species[0]
@@ -636,7 +625,6 @@ def _sandbox_structure_matcher_detailed(
                     sp_f2 = f2[idx2_by_sp[sp]]
                     df_mat = sp_f1[:, None, :] - sp_f2[None, :, :]
                     df_mat -= np.round(df_mat)
-                    # Squared Cartesian distance cost matrix for linear sum assignment
                     cart_diff = df_mat @ lat_avg
                     cost_mat = np.sum(cart_diff * cart_diff, axis=-1)
                     row_ind, col_ind = linear_sum_assignment(cost_mat)
@@ -698,12 +686,12 @@ def match_structures_rms_dist(
     ltol: float = OFFICIAL_MATCHER_PARAMS["ltol"],
     _pmg_matcher: Optional[Any] = None,
 ) -> Tuple[Optional[Tuple[float, float]], str, float]:
-    """Compute official `StructureMatcher` `(rms_dist, max_dist)`, match status/reason, and Angstrom scale `l_0`.
+    """Compute `StructureMatcher` `(rms_dist, max_dist)`, match status or failure reason, and length scale `l_0`.
 
     Args:
         pred: Parsed predicted crystal.
         target: Parsed reference crystal.
-        backend: `"auto"` (uses `pymatgen` if installed, else `"sandbox"`), `"pymatgen"`, or `"sandbox"`.
+        backend: `"auto"` (`pymatgen` if installed, else `"sandbox"`), `"pymatgen"`, or `"sandbox"`.
 
     Returns:
         `(rms_tuple_or_None, status_or_unmatched_reason, norm_length_A)`
@@ -712,7 +700,7 @@ def match_structures_rms_dist(
     if backend == "pymatgen" and not HAS_PYMATGEN:
         raise RuntimeError("Requested backend='pymatgen', but pymatgen is not installed in this Python environment.")
 
-    # Compute primitive scale length l_0 = (sqrt(V1*V2) / N_prim)^(1/3) for physical Angstrom RMSD conversion
+    # Primitive length scale l_0 = (sqrt(V1 * V2) / N_prim)^(1/3) for Cartesian RMSD conversion
     lat2_p, el2_p, _ = _get_cached_primitive_niggli(target)
     lat1_p, _, _ = _get_cached_primitive_niggli(pred)
     vol2_p = abs(float(np.linalg.det(lat2_p)))
@@ -767,10 +755,7 @@ def load_dev_train_reference(
     benchmark_zip_path: Optional[Union[str, Path]] = None,
     allow_audit_split: bool = True,
 ) -> Dict[str, ParsedCrystal]:
-    """Load canonical reference 3D crystals strictly from training splits (`0` test access).
-
-    Enforces the quarantine protocol: `"test"` is unconditionally rejected during development.
-    """
+    """Load reference 3D crystals for `dev_train`, `audit`, or `full_train` splits (`"test"` is rejected)."""
     if split == "test":
         raise PermissionError(
             "Quarantine violation: official 'test' ground-truth targets cannot be loaded during development."
@@ -832,7 +817,7 @@ def load_dev_train_reference(
     ref_map: Dict[str, ParsedCrystal] = {}
     if bm_zip.is_file():
         with zipfile.ZipFile(bm_zip, "r") as zf:
-            # Read ONLY the "train" dictionary; never access "test".
+            # Load only the "train" partition.
             train_poscars: Dict[str, str] = json.loads(zf.read("c2db_stem.json"))["train"]
         for cid in selected_ids:
             parsed, err = parse_poscar_strict(train_poscars[cid], crystal_id=cid)
@@ -1033,12 +1018,12 @@ def evaluate_predictions(
     backend: str = "auto",
     subset_to_predictions: bool = False,
 ) -> Dict[str, Any]:
-    """Run complete full-structure crystallographic validation against reference structures.
+    """Evaluate predicted 3D structures against reference structures.
 
     Computes syntactic/volume/steric validity, reduced composition and Z_mult accuracy,
-    `StructureMatcher` match rate, explicit physical breakdown of all unmatched cases,
-    official matched-only `rms_dist`, penalized `rms_dist` (unmatched = 1.0), all 6
-    generated-POSCAR lattice MAEs, and stratified crystallographic breakdowns.
+    `StructureMatcher` match rate, physical breakdown of unmatched cases, matched
+    `rms_dist`, penalized `rms_dist` (unmatched = 1.0), all six POSCAR lattice MAEs,
+    and stratified crystallographic summaries.
     """
     pred_map = load_predictions_any(predictions)
     if reference_records is None:
@@ -1149,7 +1134,6 @@ def evaluate_predictions(
         rec_info["pred_num_atoms"] = parsed.num_atoms
         rec_info["pred_z_mult"] = parsed.z_mult
 
-        # Steric validity
         steric = compute_steric_metrics(parsed)
         d_min_list.append(steric["d_min_A"])
         min_cov_ratio_list.append(steric["min_covalent_ratio"])
@@ -1162,7 +1146,6 @@ def evaluate_predictions(
         if steric["has_covalent_overlap"]:
             n_covalent_overlap += 1
 
-        # Composition & cell-multiplicity checks
         comp_ok = parsed.reduced_formula == tgt.reduced_formula
         zmult_ok = comp_ok and (parsed.num_atoms == tgt.num_atoms)
         multiset_ok = Counter(parsed.elements) == Counter(tgt.elements)
@@ -1191,7 +1174,6 @@ def evaluate_predictions(
         if multiset_ok:
             n_exact_species_multiset += 1
 
-        # Lattice parameter errors directly from parsed POSCAR
         t_lat = tgt.lattice_dict
         p_lat = parsed.lattice_dict
         for k in LATTICE_KEYS:
@@ -1199,7 +1181,6 @@ def evaluate_predictions(
             lattice_errors[k].append(err_k)
             rec_info[f"err_{k}"] = err_k
 
-        # StructureMatcher evaluation
         rms_res, status_reason, l0_A = match_structures_rms_dist(
             parsed, tgt, backend=active_backend, _pmg_matcher=pmg_matcher
         )
@@ -1230,7 +1211,6 @@ def evaluate_predictions(
     matched_official_4dp = round(matched_mean, 4) if matched_mean is not None else None
     pen_mean = float(np.mean(pen_arr))
 
-    # Stratified breakdowns
     strata_defs = {
         "by_target_z_mult": lambda r: f"Z_mult={r['target_z_mult']}" if r["target_z_mult"] <= 2 else "Z_mult>=3",
         "by_gamma_regime": lambda r: r["target_gamma_regime"],
@@ -1409,7 +1389,7 @@ def evaluate_oof_across_folds(
     splits_path: Optional[Union[str, Path]] = None,
     reference_records: Optional[Mapping[str, ParsedCrystal]] = None,
 ) -> Dict[str, Any]:
-    """Evaluate full `dev_train` (`n=2,766`) OOF predictions with exact per-fold (`fold_0..fold_4`) aggregates."""
+    """Evaluate `dev_train` (`n=2,766`) out-of-fold predictions with per-fold (`fold_0..fold_4`) summaries."""
     sp_path = Path(splits_path) if splits_path else (REPO_ROOT / "data" / "splits" / "splits_v1.json")
     splits_data = json.loads(sp_path.read_text(encoding="utf-8"))
     folds_obj = splits_data[fold_scheme]
@@ -1526,7 +1506,7 @@ def validate_atomgen_7file_dir(
     expected_ids: Optional[Sequence[str]] = None,
     scalar_tol: float = 1e-3,
 ) -> Dict[str, Any]:
-    """Verify schema, quarantine hygiene, POSCAR parseability, and 7-file self-consistency."""
+    """Validate archive schema, POSCAR parseability, and POSCAR-to-scalar consistency across all 7 submission files."""
     cdir = Path(contrib_dir)
     errors: List[str] = []
     file_reports: Dict[str, Any] = {}
@@ -1585,7 +1565,7 @@ def validate_atomgen_7file_dir(
                     parsed_poscars[cid] = pc
             file_reports[zname] = {"rows": len(rows) - 1, "parseable_poscars": len(parsed_poscars)}
         else:
-            # Extract key name from AI-AtomGen-stem_<key>-c2db-test-mae.csv.zip
+            # Property key from AI-AtomGen-stem_<key>-c2db-test-mae.csv.zip
             prop_key = zname.split("-")[2].replace("stem_", "")
             smap: Dict[str, float] = {}
             for r in rows[1:]:
@@ -1600,7 +1580,7 @@ def validate_atomgen_7file_dir(
             scalar_tables[prop_key] = smap
             file_reports[zname] = {"rows": len(rows) - 1, "valid_floats": len(smap)}
 
-    # Verify POSCAR <-> 6 scalar archives self-consistency
+    # Check POSCAR vs scalar archive consistency
     max_inconsistency_by_key: Dict[str, float] = {}
     for k in LATTICE_KEYS:
         if k not in scalar_tables or not parsed_poscars:
@@ -1628,7 +1608,7 @@ def validate_atomgen_7file_dir(
 
 
 def _run_self_test(backend: str = "auto") -> Dict[str, Any]:
-    """Run deterministic self-tests on `dev_train` ground truth and synthetic perturbations."""
+    """Run self-tests on `dev_train` ground truth and synthetic perturbations."""
     ref_all = load_dev_train_reference(split="dev_train")
     assert len(ref_all) == 2766, f"Expected 2766 dev_train structures, got {len(ref_all)}"
 
@@ -1660,7 +1640,7 @@ def _run_self_test(backend: str = "auto") -> Dict[str, Any]:
                 c.a + 0.004, c.b + 0.004, c.c, c.alpha, c.beta, c.gamma, c.elements, shifted_f
             )
         elif idx < 13:
-            # 2x1x1 true periodic supercell -> primitive_cell=True should STILL match with rms_dist ~ 0!
+            # 2x1x1 periodic supercell -> primitive_cell=True matches with rms_dist ~ 0
             f_left = c.frac_coords.copy()
             f_left[:, 0] *= 0.5
             f_right = f_left.copy()
@@ -1711,7 +1691,6 @@ def _run_self_test(backend: str = "auto") -> Dict[str, Any]:
                 c.a, c.b, c.c, c.alpha, c.beta, c.gamma, c.elements, clash_f
             )
         else:
-            # Malformed POSCAR string
             pert_preds[cid] = "System\\n1.0\\nMALFORMED_POSCAR"
 
     pert_res = evaluate_predictions(pert_preds, reference_records=sample_ref, backend=backend)

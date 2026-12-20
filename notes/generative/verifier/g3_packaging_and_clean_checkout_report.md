@@ -10,8 +10,6 @@ This report documents the independent verification of the frozen Phase G3 genera
 
 No official test-split ground-truth targets (`benchmarks/AI/AtomGen/c2db_stem*.json.zip["test"]` or HuggingFace `test["answer"]`) were read or scored at any point during packaging or verification. No external pushes, releases, or pull requests were executed.
 
----
-
 ## 2. Preservation, Purity, and Git-Tree Hygiene Audit
 
 | Verification Check | Method | Result |
@@ -23,8 +21,6 @@ No official test-split ground-truth targets (`benchmarks/AI/AtomGen/c2db_stem*.j
 | **`.gitignore` Binary Exclusion** | `git ls-files --cached --others --exclude-standard` scan (`206` git-visible files) | **PASS** (`0` `.pkl`, `0` `.pkl.gz`, `0` `.npz`, `0` `.jsonl`, `0` `external/`, `0` `data/raw/` files tracked) |
 | **`metadata.json` & `run.sh` CI Compliance** | Schema check against `jarvis_leaderboard/rebuild.py` (`check_metadata_info_exists` + `get_metric_value`) and executable bit check | **PASS** (all `9` required keys present, `time_taken_seconds` covers all `7` `.csv.zip` files, `run.sh` mode `0755`) |
 
----
-
 ## 3. Target-Free Verification of the 7 Official Test Archives (`N = 352`)
 
 Verified identically across both `contributions/iitr_physics_condcrystalflow/` and `submissions/generative/`:
@@ -34,8 +30,6 @@ Verified identically across both `contributions/iitr_physics_condcrystalflow/` a
   - `352 / 352` (`100.00%`) match the exact reduced chemical stoichiometry of the input test question prompt (`Z_mult` distribution: `179` at $Z_{\text{mult}}=1$, `170` at $Z_{\text{mult}}=2$, `3` at $Z_{\text{mult}}=4$).
   - `352 / 352` (`100.00%`) satisfy steric hard-clash validity ($d_{\min} \ge 0.5\text{ Å}$); `347 / 352` (`98.58%`) are completely free of covalent overlaps ($d_{ij} \ge 0.70(r_{\text{cov},i} + r_{\text{cov},j})$).
 - **POSCAR-to-Scalar Self-Consistency**: `max_poscar_to_scalar_diff = 0.0` across all six scalar archives (`stem_a`, `stem_b`, `stem_c`, `stem_alpha`, `stem_beta`, `stem_gamma`) under `jarvis.io.vasp.inputs.Poscar.from_string(...).atoms.lattice`.
-
----
 
 ## 4. Isolated Clean-Checkout End-to-End Reproduction (`/tmp/clean_gen_checkout_verify`)
 

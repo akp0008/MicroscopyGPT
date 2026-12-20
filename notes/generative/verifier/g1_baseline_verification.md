@@ -15,8 +15,6 @@ Independently audited on branch `gen-atomgen` against the frozen `v1.0.2` baseli
 
 *Split-history disclosure*: As documented in `notes/generative/verifier/split_history_and_protocol.md`, both `audit_ids` (`n = 389`) and official `test` (`n = 352`) were evaluated once post-freeze on scalar `a` only during `v1.0.2`. Neither is described as untouched, and zero `audit_ids` or `test` targets were accessed during Phase G1 development or verification.
 
----
-
 ## 2. Independent Out-of-Fold Full-Structure Metrics (`rep_folds` Fold 0, `n = 556`)
 
 Evaluated independently using `src/generative/evaluation/evaluate_structures.py` with official `pymatgen.analysis.structure_matcher.StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)` (`primitive_cell=True, scale=True, attempt_supercell=False`) against `benchmarks/AI/AtomGen/c2db_stem.json.zip["train"]` (`rep_folds["fold_0"]`).
@@ -41,8 +39,6 @@ Evaluated independently using `src/generative/evaluation/evaluate_structures.py`
 | **Generated-POSCAR `c` MAE (`4dp` / median)** | `0.4698 Å` (`0.2675 Å`) | **`0.5282 Å`** (`0.3125 Å`) | Vacuum + buckling span |
 | **Generated-POSCAR `alpha` / `beta` MAE** | `0.0000°` / `0.0000°` | **`0.0000°` / `0.0000°`** | Exact C2DB slab orthogonality |
 | **Generated-POSCAR `gamma` MAE (`4dp` / median)** | `0.6423°` (`0.0000°`) | **`0.6423°`** (`0.0000°`) | Integer angle snapping |
-
----
 
 ## 3. Physical Breakdown of Unmatched Structures and Error Bottlenecks
 
@@ -80,5 +76,5 @@ Evaluated independently using `src/generative/evaluation/evaluate_structures.py`
      - `4` orthorhombic $(a, b)$ axis-permutation swaps (`Mn2Sn2Sr2`: `+1.7333 Å`, `Ca2Mn2Sn2`: `+1.7052 Å`, `Ge2I2Se2`: `+1.5438 Å`, `F2Ni2S4`: `+1.5350 Å`).
    - Across the remaining **`546 / 556` (`98.20%`)** generated crystals, the generated-POSCAR `a` MAE is **`0.006941 Å`** (`3.7898 Å / 546`), with `92.63%` within `0.01 Å`.
 2. **Ternary/Quaternary Sublayer Ordering Drives `rms_dist` (`0.1118` Binary vs. `0.1956` Ternary / `0.3247` Quaternary)**:
-   - Binary crystals (`n = 354`) already achieve `0.1118` matched `rms_dist` (and `REFINED` median matched `rms_dist` across all `529` matched structures is already `0.1190`, down `-44.5%` from `0.2143` raw!).
+   - Binary crystals (`n = 354`) already achieve `0.1118` matched `rms_dist` (and `REFINED` median matched `rms_dist` across all `529` matched structures is already `0.1190`, down `-44.5%` from `0.2143` raw).
    - Directly conditioning `CondCrystalFlowNet` on discrete subpixel `PeakToken2D` site coordinates (`0.0045 Å` median visible-column precision) and adding explicit 3D covalent-bond/anion-outer stratification loss during flow training will sharpen ternary/quaternary sublayer placement to push overall `rms_dist` well below `< 0.10`.

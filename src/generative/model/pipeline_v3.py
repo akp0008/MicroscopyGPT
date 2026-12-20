@@ -1,18 +1,17 @@
-"""Phase G3 End-to-End Unified Pipeline (`pipeline_v3.py`).
+"""End-to-end v3 3D crystal reconstruction pipeline (`pipeline_v3.py`).
 
-Integrates all four Phase G3 components strictly reference-free from `(img_uint8, composition)`:
-  1. `cell_field_v3.compute_cell_conditioning_field_v3`: symmetry-canonicalized 8-channel
-     `Phi_cell_v3`, subpixel primary+residual `peak_tokens_v3`, and `folded_noise_floor`.
-  2. `cell_arbiters_v4.SurgicalCellArbitersV4`: fold-strict both-direction `SquareScaleArbiter`
-     and `Edge-On M4X4Y4` physics scaling over Factor-1 proposals.
-  3. `wyckoff_and_prototypes_v3.WyckoffPrototypeBankV3`: zero-formula-memorization fold-strict
-     discrete Wyckoff/centering mode proposals (`max_modes=6`) and dual-head pure-NumPy-tree
-     `predict_slab_c(...)` vacuum reconstructor.
-  4. `column_mode_flow_v3.TorchColumnModeFlowV3`: Z^1.7 mass-conservation column-bridged &
+Combines five components from `(img_uint8, composition)`:
+  1. `cell_field.compute_cell_conditioning_field` (5-channel brightest-peak `Phi_cell` and
+     `PeakToken2D`) or `cell_field_v3.compute_cell_conditioning_field_v3` (8-channel field).
+  2. `cell_arbiters_v4.SurgicalCellArbitersV4`: fold-trained both-direction square-scale
+     arbiter and edge-on `M4X4Y4` scaling over Factor-1 proposals.
+  3. `wyckoff_and_prototypes_v3.WyckoffPrototypeBankV3`: anonymous-stoichiometry discrete
+     Wyckoff/centering mode proposals (`max_modes=6`) and dual-head `predict_slab_c(...)`.
+  4. `column_mode_flow_v3.TorchColumnModeFlowV3`: Z^1.7 mass-conservation column-bridged and
      Wyckoff-mode-bridged conditional crystal flow matching with time-gated local stencil.
-  5. `refiner_v3.select_and_refine_multimode_v3`: decoupled 3-stage forward-STEM + heteropolar
-     3D coordination refinement with radiometric visibility SNR weights and Bragg-SNR-gated
-     centering/glide symmetry projection.
+  5. `refiner_v3.select_and_refine_multimode_v3`: decoupled 3-stage forward-STEM and heteropolar
+     3D coordination refinement with radiometric visibility SNR weights, Bragg-SNR-gated
+     centering/glide symmetry projection, and balanced dual-pool selection (`DualPool_RefV3`).
 """
 
 from __future__ import annotations
@@ -46,12 +45,12 @@ from .pipeline_v2 import _dict_to_proposal
 
 
 class DirectSlabCRegressorV3:
-    """Fold-strict L1 bagged HistGradientBoostingRegressor for 2D slab c-axis length.
+    """Bagged L1 HistGradientBoostingRegressor for 2D slab c-axis length (angstroms).
 
-    Uses strictly legal inference-time inputs: predicted 2D cell `(a, b, gamma, z_mult, area, n_atoms)`,
-    signal/edge-on flags, and static `(composition + STEM image)` descriptors from
+    Predicts slab height `c` from the 2D cell `(a, b, gamma, z_mult, area, n_atoms)`,
+    signal/edge-on flags, and composition/image descriptors from
     `get_static_feature_columns(...)`. Blended with `WyckoffPrototypeBankV3.predict_slab_c`
-    via `0.60 * direct_c + 0.40 * bank_c` (clamped `>= h_slab + 11.5 A`).
+    as `max(0.60 * direct_c + 0.40 * bank_c, h_slab + 11.5)`.
     """
 
     def __init__(self, n_bags: int = 3, seed: int = 42) -> None:
@@ -434,7 +433,7 @@ def generate_and_refine_v3(
     direct_c_by_id: Optional[Dict[str, float]] = None,
     n_refine_workers: int = 32,
 ) -> Dict[str, Dict[str, Any]]:
-    """Run full Phase G3 generation + Wyckoff mode proposal + decoupled v3 refinement + slab-c prediction."""
+    """Run v3 flow generation, Wyckoff mode proposal, dual-pool decoupled refinement, and slab-c blending."""
     c = cfg or G3PipelineConfig()
     t0 = time.perf_counter()
 
@@ -459,7 +458,7 @@ def generate_and_refine_v3(
             orig_rc = None
             noise_floor = 0.025
         elif c.phi_channels == 5:
-            # Brightest-peak-anchored gauge shared identically across flow, Wyckoff bank, and refiner_v3!
+            # Brightest-peak-anchored gauge shared across flow, Wyckoff bank, and refiner_v3.
             fld2 = compute_cell_conditioning_field(r.image_array, prop.va_rc_px, prop.vb_rc_px, grid_size=32)
             phi_for_flow = fld2.phi_cell.astype(np.float32)
             phi_for_ref = phi_for_flow

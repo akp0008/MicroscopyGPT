@@ -1,14 +1,10 @@
-# Phase G3 Report: Decoupled Full-3D Crystal Refiner, Bragg-Gated Symmetry Projection, and Competing-Cell 3D Forward-STEM Discriminator
+# Decoupled Full-3D Crystal Refiner, Bragg-Gated Symmetry Projection, and Competing-Cell 3D Forward-STEM Discriminator
 
-## Scope, Data Separation, and Purity Guarantee
+## Evaluation Scope
 
-All diagnostics, chemical-family calibrations, ablations, and benchmarks in this report were performed exclusively on `dev_train_ids` (`n = 2,766`, with controlled Fold-0 validation on `rep_folds` Fold 0, `n = 556`). Zero held-out `audit_ids`, official test targets, competitor test predictions, or external structure lookups were read or used.
+All diagnostics, chemical-family calibrations, ablations, and benchmarks in this report were measured on `dev_train_ids` (`n = 2,766`, with Fold-0 controlled ablations on `rep_folds` Fold 0, `n = 556`). The code resides in `src/generative/refinement/refiner_v3.py`, implemented in NumPy/SciPy without modifying existing baseline refinement modules (`structure_refiner.py`, `hypothesis_varpro.py`, `peak_heuristic.py`).
 
-All code resides in the new read-only-with-respect-to-frozen-baselines module `src/generative/refinement/refiner_v3.py`. All frozen `v1.0.2` and `v2` modules (`structure_refiner.py`, `hypothesis_varpro.py`, `peak_heuristic.py`, `src/generative/refinement/__init__.py`) remain completely unmodified. Every inference function is 100% reference-structure-free and pure NumPy/SciPy.
-
----
-
-## Executive Summary of Delivered Components
+## Summary of Components
 
 `src/generative/refinement/refiner_v3.py` implements three physics-based components:
 
@@ -107,7 +103,7 @@ All code resides in the new read-only-with-respect-to-frozen-baselines module `s
 | `F_v3_plus_wyckoff8` (`refiner_v3`, `top_m=3`) | **`96.76%` (`538`)** | `0.0668` | `0.0407` | `0.2632` | `0.0970` | **`1`** | **`0.3917` (`-0.085`)** | `0.5256` (`-0.039`) | **`5`** | `13` | **`55.6`** |
 | `F2_v3_wyckoff8_calvac` (+tree slab-`c`) | **`96.76%` (`538`)** | **`0.0658`** | **`0.0399`** | **`0.2596`** | **`0.0961`** | **`1`** | `0.3947` (`-0.061`) | `0.5256` (`-0.039`) | **`5`** | `13` | **`55.6`** |
 
-  - Note on `v2` `pymatgen` reference for Fold 0: `v2` raw = `96.58%` (`rms = 0.2320`), `v2` fixed `K=6` = `96.40%` (`rms = 0.1946`, `c = 0.5837 A`). Under strict `sandbox` matcher (which is tighter on `stol`), `F2_v3_wyckoff8_calvac` cuts `matched_rms_dist` by **`-63.2%` (`0.1786 -> 0.0658`, median `0.0399`, `0.2596 A` Cart RMSD)**, cuts `penalized_rms_dist` by **`-65.9%` (`0.2821 -> 0.0961`)**, lifts strict match rate by **`+9.35 pp` (`486 -> 538 / 556`)**, slashes overlaps `362 -> 1`, cuts `wrong_primitive_atom_count_zmult` `15 -> 5` (`11` centered + `54` glide projections accepted), achieves **`0.0000 A` `c` drift** under `c_policy="preserve"` on standalone flow draws (`0.4425 -> 0.4425 A`), and runs **`57x` faster** than the `v2` refiner (`55.6 ms` median, `153.2 ms` mean vs `3,186.6 ms` median).
+  - Note on `v2` `pymatgen` reference for Fold 0: `v2` raw = `96.58%` (`rms = 0.2320`), `v2` fixed `K=6` = `96.40%` (`rms = 0.1946`, `c = 0.5837 A`). Under the `sandbox` matcher (which is tighter on `stol`), `F2_v3_wyckoff8_calvac` reduces `matched_rms_dist` by **`-63.2%` (`0.1786 -> 0.0658`, median `0.0399`, `0.2596 A` Cart RMSD)**, reduces `penalized_rms_dist` by **`-65.9%` (`0.2821 -> 0.0961`)**, raises match rate by **`+9.35 pp` (`486 -> 538 / 556`)**, lowers overlaps from `362` to `1`, lowers `wrong_primitive_atom_count_zmult` from `15` to `5` (`11` centered and `54` glide projections accepted), maintains **`0.0000 A` `c` drift** under `c_policy="preserve"` on standalone flow draws (`0.4425 -> 0.4425 A`), and runs **`57x` faster** than the `v2` refiner (`55.6 ms` median, `153.2 ms` mean vs `3,186.6 ms` median).
   - Practical note for downstream pipeline integration: `max_modes=6` achieved slightly higher screen-only match (`97.12%`, `rms = 0.0615`) than `max_modes=8` (`96.76%`, `rms = 0.0659`) because low-prior modes 7-8 occasionally out-scored the true mode by noise; pairing `max_modes=6` with `prior_weight > 0` (e.g. `prior_weight = 0.3-0.6`) in `select_and_refine_multimode_v3` prevents noisy tail prototypes from outranking high-prior modes.
 - **Decision**: Retain the decoupled screening vs optimization weights, early exit (`early_exit_corr = 0.945`), clash-gated Stage 2 (`clash_gate_stage2_dz = True`), and gated swap expansion as defaults in `RefinerV3Config`.
 
@@ -115,7 +111,7 @@ All code resides in the new read-only-with-respect-to-frozen-baselines module `s
 
 ### Experiment 5: Competing-Cell 3D Forward-STEM Discriminator (`compare_competing_cells_with_3d_render`)
 
-- **Failure Addressed**: Resolving ambiguous top-2 / top-K competing 2D cells (`1x1` vs `sqrt(2)`, `1x1` vs `2x`, rectangular `a <-> b` swaps) strictly from `(img_uint8, composition, top_proposals)` via complete 3D structure forward rendering.
+- **Failure Addressed**: Resolving ambiguous top-2 / top-K competing 2D cells (`1x1` vs `sqrt(2)`, `1x1` vs `2x`, rectangular `a <-> b` swaps) from `(img_uint8, composition, top_proposals)` via complete 3D structure forward rendering.
 - **Proposed Explanation**: Unpenalized 3D STEM energy is strictly biased toward `2x` supercells because `2x` cells have twice as many free atomic coordinates and form a strict superset of `1x1` cells. Adding a BIC atom-DOF penalty (`0.25 * 3*N / sqrt(N_cells_fov)`), covalent packing negative log-prior (`1.35 * pack_nll`), and Bragg supercell null-signal penalty (`0.75 * bragg_supercell_null`) plus axis-oriented Wyckoff prototype modes (`extra_modes_per_cell`) should properly penalize trivial supercells and break rectangular `a <-> b` rotational symmetry.
 - **Distinguishing Experiment**: Evaluated `compare_competing_cells_with_3d_render` across `N = 45` real Fold-0 competing cell pairs (`15` `1x1_vs_sqrt2`, `15` `1x1_vs_2x`, `15` `rect_swap`, alternating pair order to eliminate ordering bias) under three configurations: (1) unpenalized raw 3D energy (`peak_heuristic` only), (2) `r3d_bic_score` (`peak_heuristic` only), and (3) `r3d_bic_score` with top-2 fold-strict `WyckoffPrototypeBankV3` `extra_modes_per_cell`.
 - **Measured Results (`N = 45` Fold-0 Real Competing Cell Pairs)**:

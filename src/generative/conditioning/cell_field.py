@@ -1,16 +1,16 @@
 """Periodic fractional unit-cell STEM conditioning tensor and 2D lattice hypothesis generator.
 
-Leak-free geometric conditioning module for full-3D crystal structure generation (`gen-atomgen`):
-  1. Reuses `src/geometry/phase2_candidates.py` read-only to construct structured 2D target-cell
-     hypotheses `(a, b, gamma)` together with exact `(row, col)` pixel basis vectors `(va_rc_px, vb_rc_px)`
-     and 2x2 surface-to-target transformation matrices `M` (un-swapping conventional orthorhombic/monoclinic
-     axis permutations, restoring 120-deg broken-C3 rhombic and C2/m anisotropic Peierls cells, covering all
-     three sqrt(2) square laws, 2x2 / 2x1 / 1x2 supercells, centered-triclinic dimers, and 0.01 A grid /
-     integer-gamma POSCAR candidates).
-  2. For any proposed 2D cell basis `(va_rc_px, vb_rc_px)`, folds all valid unit-cell repeats inside
-     the 256x256 STEM image onto the periodic fractional torus `[0, 1)^2` via exact separable 4-tap
-     cubic B-spline interpolation, performs physical metric-aware reciprocal-space Tikhonov-Wiener
-     PSF deconvolution of the exact `STEMConv` mixed Gaussian+Lorentzian probe, anchors the origin
+Geometric conditioning module for 3D crystal structure reconstruction from simulated HAADF-STEM
+micrographs (`Surface([0, 0, 1])` row/column projection at `0.05` A/px):
+  1. Constructs candidate 2D unit-cell hypotheses `(a, b, gamma)` together with `(row, col)` pixel
+     basis vectors `(va_rc_px, vb_rc_px)` and 2x2 surface-to-target transformation matrices `M`
+     (covering conventional orthorhombic and monoclinic axis permutations, 120-deg broken-C3 rhombic
+     and C2/m anisotropic Peierls cells, sqrt(2) primitive/centered square cells, 2x2 / 2x1 / 1x2
+     supercells, centered-triclinic dimers, and 0.01 A grid / integer-gamma candidates).
+  2. For a proposed 2D cell basis `(va_rc_px, vb_rc_px)`, folds all in-bounds unit-cell repeats inside
+     the 256x256 STEM image onto the periodic fractional torus `[0, 1)^2` via separable 4-tap
+     cubic B-spline interpolation, performs metric-aware reciprocal-space Tikhonov-Wiener
+     PSF deconvolution of the `STEMConv` mixed Gaussian+Lorentzian probe, anchors the origin
      gauge `(u, v) = (0, 0)` at the brightest deconvolved Z^1.7 atomic column (with deterministic
      quadrant tie-breaking), and returns:
        - `phi_cell`: `float32` tensor of shape `(5, 32, 32)` on `[0, 1)^2`:
@@ -21,7 +21,7 @@ Leak-free geometric conditioning module for full-3D crystal structure generation
            [4] `repeat_var`   in `[0, 1]` (normalized inter-repeat variance across FOV cells)
        - `peak_tokens`: discrete subpixel 2D column peak tokens `(u, v, rho_z17_rel, haadf_rel,
          integrated_z17_frac, repeat_std_rel)` sorted descending by deconvolved column height.
-       - `origin_rc_px`: exact 2D real-space pixel anchor `(row0_px, col0_px)` for `(u, v) = (0, 0)`.
+       - `origin_rc_px`: 2D real-space pixel anchor `(row0_px, col0_px)` for `(u, v) = (0, 0)`.
 """
 from __future__ import annotations
 
@@ -50,9 +50,7 @@ from src.geometry.phase2_candidates import (
 )
 
 
-# -----------------------------------------------------------------------------
-# Exact precomputed radial MTF of STEMConv probe + dataset blur + Wiener filter
-# -----------------------------------------------------------------------------
+# Precomputed radial MTF of the STEMConv probe, dataset blur, and matched Wiener filter
 def _build_exact_stemconv_mtf_table() -> Tuple[np.ndarray, np.ndarray]:
     """Precompute 1D radial MTF H(q) (q in cycles/Angstrom) matching STEMConv + blur(1) + Wiener(2)."""
     N = 256
@@ -306,12 +304,11 @@ def propose_2d_lattice_hypotheses(
     scorer: Optional[ContinuousTranslationScorer] = None,
     max_hypotheses: int = 20,
 ) -> Tuple[List[Lattice2DHypothesis], Dict[str, Any], ContinuousTranslationScorer]:
-    """Generate ranked 2D target-cell `(a, b, gamma)` hypotheses with exact `(va_rc_px, vb_rc_px)` and `M`.
+    """Generate ranked 2D unit-cell `(a, b, gamma)` hypotheses with `(va_rc_px, vb_rc_px)` and `M`.
 
-    Reuses `src/geometry/phase2_candidates.py` read-only without accessing record IDs or target labels.
-    Covers 1x1, 2x1/1x2, and 2x2 supercells (for Z_mult = 4 structures), anisotropic C2/m Peierls and
-    centered-rectangular distortions, all three sqrt(2) square transformations, unimodular triclinic
-    dimer bases, and 0.01 A POSCAR-grid / integer-gamma snapped candidates.
+    Covers 1x1, 2x1/1x2, and 2x2 supercells (including Z_mult = 4 structures), anisotropic C2/m Peierls
+    and centered-rectangular distortions, sqrt(2) primitive/centered square transformations, unimodular
+    triclinic dimer bases, and 0.01 A grid / integer-gamma candidates.
     """
     arr = _prepare_image_float(np.asarray(img_uint8))
     sc = scorer if scorer is not None else ContinuousTranslationScorer(arr)
@@ -1033,7 +1030,6 @@ def compute_cell_conditioning_field(
     for k1 in range(k1_lo, k1_hi + 1):
         for k2 in range(k2_lo, k2_hi + 1):
             cell_center = center_rc + (k1 + 0.5) * va + (k2 + 0.5) * vb
-            # Quick bounding check before adding repeat
             half_span_r = 0.5 * (abs(va[0]) + abs(vb[0])) + 2.0
             half_span_c = 0.5 * (abs(va[1]) + abs(vb[1])) + 2.0
             if (cell_center[0] + half_span_r < r_min) or (cell_center[0] - half_span_r > r_max):
@@ -1052,7 +1048,7 @@ def compute_cell_conditioning_field(
     pts_c = shift_rc[:, 1, None, None] + base_offsets_rc[None, :, :, 1]
     valid_mask = (pts_r >= r_min) & (pts_r <= r_max) & (pts_c >= c_min) & (pts_c <= c_max)
 
-    # Evaluate cubic B-spline on all valid points in one single vectorized C call!
+    # Vectorized cubic B-spline evaluation across all in-bounds repeat coordinates
     valid_flat = valid_mask.ravel()
     n_valid = int(np.sum(valid_flat))
     samples = np.zeros(pts_r.size, dtype=np.float64)
@@ -1067,7 +1063,7 @@ def compute_cell_conditioning_field(
     safe_cnt = np.maximum(cnt, 1.0)
     mean_haadf = np.sum(samples * valid_mask, axis=0) / safe_cnt
 
-    # Fill any rare 0-count torus bin (only possible if a > 12.2 A!) via nearest periodic wrap / spline at center
+    # Fill any empty torus bin (when cell dimension exceeds 12.2 A) via center-cell B-spline sampling
     if np.any(cnt == 0):
         zero_mask = cnt == 0
         c_pts_r = np.clip(center_rc[0] + (UU[zero_mask] - 0.5) * va[0] + (VV[zero_mask] - 0.5) * vb[0], 1.0, H - 2.0)
@@ -1106,7 +1102,7 @@ def compute_cell_conditioning_field(
     rho_raw = np.real(np.fft.ifft2(np.fft.fft2(haadf_base) * wiener_filter))
     rho_pos = np.maximum(0.0, rho_raw - float(np.percentile(rho_raw, 8.0)))
 
-    # Deterministic origin-gauge canonicalization: move brightest deconvolved Z^1.7 column to `(u, v) = (0, 0)`!
+    # Deterministic origin-gauge canonicalization: place brightest deconvolved Z^1.7 column at `(u, v) = (0, 0)`
     max_rho = float(np.max(rho_pos))
     if max_rho > 1e-9:
         loc_mx = ndimage.maximum_filter(rho_pos, size=3, mode="wrap")
@@ -1117,7 +1113,7 @@ def compute_cell_conditioning_field(
             iu0, iv0 = int(cand_us[0]), int(cand_vs[0])
         else:
             # Deterministic tie-break among equal-Z symmetry-equivalent peaks:
-            # pick peak maximizing positive-quadrant `(du in [1..G//2], dv in [1..G//2])` density!
+            # select the peak maximizing positive-quadrant `(du in [1..G//2], dv in [1..G//2])` density
             best_tie = -np.inf
             iu0, iv0 = int(cand_us[0]), int(cand_vs[0])
             q_slice = np.arange(1, G // 2)
@@ -1149,7 +1145,7 @@ def compute_cell_conditioning_field(
     else:
         shift_u_bins, shift_v_bins = 0.0, 0.0
 
-    # Shift all torus fields spectrally so the anchor peak sits at exact `(u, v) = (0, 0)`!
+    # Spectral circular shift placing the anchor peak at `(u, v) = (0, 0)`
     haadf_shifted = _circular_shift_2d_subpixel(mean_haadf, shift_u_bins, shift_v_bins)
     rho_shifted = np.maximum(0.0, _circular_shift_2d_subpixel(rho_pos, shift_u_bins, shift_v_bins))
     var_shifted = np.maximum(0.0, _circular_shift_2d_subpixel(var_repeat, shift_u_bins, shift_v_bins))
@@ -1162,7 +1158,6 @@ def compute_cell_conditioning_field(
     v0_centered = ((v0_frac + 0.5) % 1.0) - 0.5
     origin_rc = center_rc + u0_centered * va + v0_centered * vb
 
-    # Normalize channels cleanly
     h_min, h_max = float(np.min(haadf_shifted)), float(np.max(haadf_shifted))
     ch0_haadf = (haadf_shifted - h_min) / max(h_max - h_min, 1e-6)
 
@@ -1214,7 +1209,6 @@ def sample_cell_field_torus_np(phi_cell: np.ndarray, uv: np.ndarray) -> np.ndarr
     fu = (ug - np.floor(ug))[..., None]
     fv = (vg - np.floor(vg))[..., None]
 
-    # Transpose phi_cell to (G, G, C) for fast last-axis vectorized indexing
     P = np.moveaxis(phi_cell, 0, -1)
     v00 = P[i0, j0]
     v10 = P[i1, j0]
@@ -1227,14 +1221,14 @@ def sample_cell_field_torus_np(phi_cell: np.ndarray, uv: np.ndarray) -> np.ndarr
 
 
 def sample_cell_field_torus_torch(phi_cell: Any, uv: Any) -> Any:
-    """Differentiable PyTorch periodic bilinear sampler on `[0, 1)^2` for `CondCrystalFlow`.
+    """Differentiable PyTorch periodic bilinear sampler on `[0, 1)^2`.
 
     Args:
         phi_cell: `torch.Tensor` of shape `(B, C, G, G)` or `(C, G, G)`.
-        uv: `torch.Tensor` of shape `(B, N, 2)` or `(N, 2)` in arbitrary fractional units (wrapped `mod 1`).
+        uv: `torch.Tensor` of shape `(B, N, 2)` or `(N, 2)` in fractional coordinates (wrapped `mod 1`).
 
     Returns:
-        Sampled features of shape `(B, N, C)` or `(N, C)` with exact periodic gradients wrt `uv`!
+        Sampled features of shape `(B, N, C)` or `(N, C)` with periodic gradients with respect to `uv`.
     """
     import torch
 
@@ -1258,7 +1252,6 @@ def sample_cell_field_torus_torch(phi_cell: Any, uv: Any) -> Any:
     i1 = torch.remainder(i0 + 1, G)
     j1 = torch.remainder(j0 + 1, G)
 
-    # Permute to (B, G, G, C) and gather per batch item
     P = phi_cell.permute(0, 2, 3, 1).contiguous()
     b_idx = torch.arange(B, device=phi_cell.device).unsqueeze(1).expand_as(i0)
 
@@ -1278,10 +1271,10 @@ def extract_generative_conditioning(
     grid_size: int = 32,
     max_hypotheses: int = 20,
 ) -> Dict[str, Any]:
-    """Full leak-free geometric conditioning pipeline taking ONLY `(img_uint8, composition)`.
+    """Compute 2D `(a, b, gamma)` cell hypotheses and `5 x 32 x 32` periodic torus conditioning fields.
 
-    Computes all ranked 2D `(a, b, gamma)` cell hypotheses and precomputes `5 x 32 x 32`
-    periodic torus conditioning fields plus subpixel peak tokens for the top `top_k_fields` hypotheses.
+    Accepts `(img_uint8, composition)` and evaluates conditioning fields and subpixel peak tokens
+    for the top `top_k_fields` ranked hypotheses.
     """
     t0 = time.perf_counter()
     arr = _prepare_image_float(np.asarray(img_uint8))

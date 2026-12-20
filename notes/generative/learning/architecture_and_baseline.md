@@ -1,9 +1,9 @@
-# Phase G1 Conditional 3D Crystal Generation Architecture (`CondCrystalFlow`) and OOF Baseline
+# Generative Crystal Structure Baseline (`CondCrystalFlow`) — Architecture and Fold-0 OOF Report
 
-## 1. Scientific Formulation and Honest Split-History Protocol
+## 1. Scientific Formulation and Split-History Protocol
 
 ### 1.1 Split-Exposure Disclosure
-All Phase G1 model design, training, feature selection, and out-of-fold evaluation are performed strictly on `dev_train_ids` (`n = 2,766`, `rep_folds` and `group_folds` in `data/splits/splits_v1.json`) with zero access to official test targets (`knc6/microscopygpt-c2db-stem` test captions/assistant messages or `c2db_stem*.json.zip["test"]`).
+All model design, training, feature selection, and out-of-fold evaluation in this baseline report are performed on `dev_train_ids` (`n = 2,766`, `rep_folds` and `group_folds` in `data/splits/splits_v1.json`) without accessing official test targets (`knc6/microscopygpt-c2db-stem` test assistant messages).
 
 In accordance with `notes/generative/verifier/split_history_and_protocol.md`:
 - Scalar lattice parameter `a` on both `audit_ids` (`n = 389`) and official `test` (`n = 352`) was evaluated once post-freeze during the earlier `v1.0.2` scalar study (`master` @ `77097b9a9360737e5ada0f554ae020dc277bb5f5`). Neither partition is described as untouched in this generative research, and official test targets are strictly quarantined throughout generative development.
@@ -24,7 +24,7 @@ $$p_\theta(\mathcal{S} \mid I, C) = \underbrace{p_\theta(H_m, Z_{\text{mult}}, c
 
 ## 2. Factor 1 — Conditional 2D Cell, Multiplicity, and Vacuum Model (`src/generative/model/lattice_zmult_model.py`)
 
-1. **Candidate 2D Cell Space**: Reuses `src/generative/conditioning/cell_field.py` (`propose_2d_lattice_hypotheses`, strictly leak-free `(I, C)`) producing `11.15` ranked 2D target-cell hypotheses $H_m = (a_m, b_m, \gamma_m, \mathbf{v}_{a,\text{px}}, \mathbf{v}_{b,\text{px}}, M_m)$ per image (`99.57%` simultaneous joint `(a, b, gamma)` recall within `0.10 Å` across all `2,766` `dev_train` records; `99.85%` on top-view 2D frames).
+1. **Candidate 2D Cell Space**: Uses `src/generative/conditioning/cell_field.py` (`propose_2d_lattice_hypotheses` from `(I, C)`) producing `11.15` ranked 2D target-cell hypotheses $H_m = (a_m, b_m, \gamma_m, \mathbf{v}_{a,\text{px}}, \mathbf{v}_{b,\text{px}}, M_m)$ per image (`99.57%` simultaneous joint `(a, b, gamma)` recall within `0.10 Å` across all `2,766` `dev_train` records; `99.85%` on top-view 2D frames).
 2. **Physics-Grounded Feature Coupling**:
    - Empirically on `dev_train`, the normalized 2D atomic packing fraction $(A / Z_{\text{mult}}) / A_{\text{cov,red}}$ is tightly concentrated around `~0.665` across all multiplicities (`Z_mult = 1`: `0.654`; `Z_mult = 2`: `0.680`; `Z_mult = 4`: `0.645`), separating multiplicities and rejecting spurious sublattice/supercell hypotheses.
    - Each hypothesis $H_m$ is represented by its cell geometry, `(row, col)` axis alignment, physical packing errors across $Z \in \{1, 2, 4\}$ subject to the hard physical bound $Z \cdot N_{\text{red}} \le 12$, mechanism indicators, `top1_peaks` column counts vs. visible species counts, composition physics, and read-only motif symmetry descriptors (excluding `v1.0.2` scalar-`a` rule outputs).
@@ -78,7 +78,7 @@ At inference time for any validation crystal $(I, C)$:
 
 ---
 
-## 5. Phase G1 Out-of-Fold Baseline Results (`rep_folds` Fold 0, `n = 556`, Strictly OOF)
+## 5. Fold-0 Out-of-Fold Baseline Results (`rep_folds` Fold 0, `n = 556`)
 
 Trained strictly on Fold-0 training split (`n_train = 2,210`; `2,197` visual aligned crystals for `CondCrystalFlowNet`) on `NVIDIA Quadro P2200` (native FP32, `1,951,155` parameters, `300` epochs, final OT-CFM loss `0.12935`, `932.4 s` GPU training + `24.2 s` Factor-1 fit; checkpoint `src/generative/model/outputs/g1_rep_folds_fold0_torch_ckpt.pkl`, `21.4 MB`).
 
@@ -114,12 +114,12 @@ Evaluated strictly out-of-fold on all `556` Fold-0 validation crystals (`n_flow_
 - `wrong_primitive_atom_count_zmult`: **`17`** (`3.06%` of total, `63.0%` of all misses) — dominated by `2x2` Peierls/supercell vs. `1x` primitive ambiguity (`P2Si6`, `Br4Se4Zr4`, `Br4Se4Ti4`, blank `Hf4I4S4`).
 - `coordinate_or_site_mismatch_stol`: **`10`** (`1.80%` of total, `37.0%` of misses).
 
-### 5.3 Primary Error Bottlenecks and Phase G2 Roadmap
+### 5.3 Primary Error Bottlenecks and Next-Step Roadmap
 1. **Joint Cell & Supercell Selector Upgrade (`Factor 1`)**: `12` outlier cell/supercell misses (`SnCl2` edge-on switch `+4.89 Å`, `P2Si6`/`Br4Se4Zr4`/`Br4Se4Ti4` `2x2` supercells `+3.5–3.8 Å`, blank `Hf4I4S4` `+3.46 Å`, `4` orthorhombic `a` vs. `b` swaps `+0.98–1.54 Å`) account for `>82%` of total generated-POSCAR `a` error and `63%` of all `StructureMatcher` misses. Adding Dual-View scoring + dedicated blank/edge-on and `2x2` supercell features + forbidding `edge_on_stripe_b_vis` secondary jumps on top-view cells directly targets generated-POSCAR `a` MAE `-> ~0.010–0.018 Å` and match rate `-> >98%`.
 2. **Coordinate & 3D Buckling Precision (`Factor 2` + Guidance)**: Adding direct cross-attention to subpixel `PeakToken2D` column tokens (`0.0045 Å` median visible-atom accuracy), local `3x3` periodic torus stencil sampling of `Phi_cell`, Pauling sublayer-shell atom embeddings, a differentiable 3D heteropolar pairwise bond-length and steric auxiliary loss for $t > 0.65$, and physics-guided ODE refinement (`compute_physics_guidance_gradient`) directly targets `StructureMatcher` matched `rms_dist` `< 0.10` and `c` MAE `< 0.35 Å`.
-3. **Full 5-Fold `rep_folds` & `group_folds` Validation**: Scale the upgraded Phase G2 pipeline across all `5 rep_folds` and `5 group_folds` (`n = 2,766` full OOF) prior to any final test freeze.
+3. **Full 5-Fold `rep_folds` & `group_folds` Validation**: Scale the upgraded v2 pipeline across all `5 rep_folds` and `5 group_folds` (`n = 2,766` full OOF) prior to any final test freeze.
 
-### 5.4 Saved Phase G1 Artifacts (Owned Paths Only)
+### 5.4 Saved Baseline Artifacts
 - Code: `src/generative/model/{__init__,physics_features,alignment,lattice_zmult_model,crystal_flow_torch,crystal_flow_numpy,pipeline}.py`, `scripts/generative/run_g1_baseline.py`
 - Fold-0 Predictions for Independent Verification:
   - Refined (primary): `src/generative/model/outputs/g1_rep_folds_fold0_torch_refined.jsonl` (`556` records)

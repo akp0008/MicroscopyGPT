@@ -1,38 +1,35 @@
 #!/usr/bin/env python3
-"""Reference-free 10-fold frozen generative crystal structure inference engine (`v3.0.0-atomgen`).
+"""10-fold frozen generative crystal structure inference engine (`CondCrystalFlowV3`).
 
 Uses the frozen `CondCrystalFlowV3-DualPoolRefV3` bundle (`condcrystalflow_v3_bundle.pkl.gz`):
-  1. Stage 1 — 10-fold Factor-1 v4 C5 consensus 2D cell + Z_mult + slab-c predictors:
-     - Ensembles all 10 Factor-1 v3 fold models (`5 rep_folds + 5 group_folds`) at the
+  1. Stage 1 — 10-fold 2D cell, multiplicity, and slab-c prediction:
+     - Ensembles 10 Factor-1 v3 fold models (`5 rep_folds + 5 group_folds`) at the
        hypothesis-distribution level to decode calibrated Top-3 `(a, b, round(gamma), Z_mult, c_vac)`.
-     - Applies 10-fold ensembled `SurgicalCellArbitersV4`: Edge-On `M4X4Y4` physics scaling and
-       both-direction `SquareScaleArbiter` (`p_flip >= 0.82`) using live `cell_field_v3` observables.
-     - Applies C5 3D forward-STEM competing-cell BIC reranking (`compare_competing_cells_with_3d_render`,
-       `prob_cell < 0.72`, `bic_margin > 0.20`) strictly on uncertain top-view cells.
-     - Extracts brightest-peak 5-channel `Phi_cell` + `PeakToken2D (integrated_z17_frac)`, fold-strict
-       `WyckoffPrototypeBankV3` modes (`max_modes = 6`), and 10-fold `DirectSlabCRegressorV3` slab-c.
+     - Applies 10-fold ensembled pairwise arbiters: edge-on `M4X4Y4` scaling and both-direction
+       square-scale arbitration (`p_flip >= 0.82`) using live `cell_field_v3` observables.
+     - Applies 3D forward-STEM competing-cell BIC reranking (`compare_competing_cells_with_3d_render`,
+       `prob_cell < 0.72`, `bic_margin > 0.20`) on uncertain top-view cells.
+     - Extracts brightest-peak 5-channel `Phi_cell`, `PeakToken2D`, anonymous-stoichiometry
+       `WyckoffPrototypeBankV3` modes (`max_modes = 6`), and 10-fold `DirectSlabCRegressorV3`.
   2. Stage 2 — 10-fold `TorchColumnModeFlowV3` ODE sampling (`10` trajectories per crystal):
      - Folds `0..7` draw mode-bridged 28-step Heun (RK2) trajectories from top Wyckoff modes;
        fold `8` draws a Z^1.7 mass-conservation column-bridged trajectory; fold `9` draws a wide
-       exploration trajectory. Every draw uses an `id`-free deterministic seed derived strictly
-       from `(image_bytes, composition, fold_idx)`.
-  3. Stage 3 — Balanced Dual-Pool Post-Refinement (`DualPool_RefV3`, `d = 0.35`) + Zero-Drift Lock:
-     - On blank/edge-on frames, refines Wyckoff modes directly to preserve exact centering.
+       exploration trajectory. Seeds are derived deterministically from `SHA256(image_bytes | composition | fold_idx)`.
+  3. Stage 3 — Balanced Dual-Pool Post-Refinement (`DualPool_RefV3`, `d = 0.35`):
+     - On blank or edge-on frames, refines Wyckoff modes directly to preserve centering.
      - On top-view frames, refines the flow pool (`top_m = 3`) and Wyckoff pool (`top_m = 2`)
-       independently with decoupled 3-stage `refiner_v3` and accepts Wyckoff only when it rescues
-       steric validity or lowers converged post-refinement energy by `> 0.35`.
-     - Locks `(a, b, gamma)` strictly to Factor-1's calibrated Top-1 cell (`0.000000 A` drift),
-       blends 10-fold `DirectSlabCRegressorV3` (`0.60`) + 10-fold `predict_slab_c` (`0.40`, clamped
-       `>= h_slab + 11.5 A`), serializes to VASP5/JARVIS Direct POSCAR, verifies `Poscar.from_string`,
-       and extracts all 6 lattice scalars directly from `Poscar.from_string(poscar).atoms.lattice`.
+       independently with decoupled 3-stage `refiner_v3`, accepting Wyckoff when it rescues
+       steric validity or lowers converged energy by `> 0.35`.
+     - Locks `(a, b, gamma)` to Factor-1's calibrated Top-1 cell, blends 10-fold
+       `DirectSlabCRegressorV3` (`0.60`) and `predict_slab_c` (`0.40`, `>= h_slab + 11.5 A`),
+       serializes to VASP5/JARVIS Direct POSCAR, verifies `Poscar.from_string`, and reads all
+       six lattice scalars directly from `Poscar.from_string(poscar).atoms.lattice`.
 
 Supports:
-  - `--split test`: loads ONLY `load_test_inputs()` `(image, question, composition)` and writes
-    all 7 `AI-AtomGen-stem*-c2db-test-*.csv.zip` archives (`id,prediction`). Never opens or
-    scores any test target or benchmark file.
-  - `--split audit`: runs the exact same reference-free inference on `audit_ids` (`n = 389`)
-    wrapped to expose only `(image_array, composition)`, then evaluates once via
-    `evaluate_predictions(..., split="audit")`.
+  - `--split test`: loads `load_test_inputs()` `(image, question, composition)` and writes
+    all 7 `AI-AtomGen-stem*-c2db-test-*.csv.zip` archives (`id,prediction`).
+  - `--split audit`: runs the same inference on `audit_ids` (`n = 389`) using only
+    `(image_array, composition)` and evaluates via `evaluate_predictions(..., split="audit")`.
 """
 
 from __future__ import annotations
@@ -536,9 +533,9 @@ def predict_records_with_bundle(
     workers: int = 16,
     batch_size: Optional[int] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """Run strictly reference-free 10-fold Phase G3 inference on ``(image_array, composition)`` pairs.
+    """Run 10-fold CondCrystalFlowV3 inference on ``(image_array, composition)`` pairs.
 
-    Record IDs are never passed into this function.
+    Record IDs are excluded from this function.
     """
     global _G_FACTOR1_FOLDS, _G_ARBITER_FOLDS, _G_WYCKOFF_FOLDS, _G_DIRECT_C_FOLDS, _G_INF_CFG
     t_total0 = time.perf_counter()
@@ -992,7 +989,7 @@ def main() -> None:
         train_by_id = {r.id: r for r in load_train_records(as_numpy=True) if r.id in audit_set}
         ordered_recs = [train_by_id[rid] for rid in audit_ids]
         record_ids = [r.id for r in ordered_recs]
-        # Strip all target attributes before invoking reference-free inference.
+        # Pass only (image_array, composition) pairs into inference.
         inputs = [(np.asarray(r.image_array, dtype=np.uint8), str(r.composition)) for r in ordered_recs]
 
         preds, timings = predict_records_with_bundle(

@@ -1,26 +1,17 @@
-"""Column- and Mode-Bridged Conditional Crystal Flow Matching v3 (`ColumnModeFlowV3`).
+"""Column- and mode-bridged conditional crystal flow matching (`ColumnModeFlowV3`).
 
-Research branch `gen-atomgen-v3` architecture addressing the two dominant Phase G2
-structural error mechanisms identified on `dev_train` Fold 0:
-  1. 77.8% of G2 raw covalent overlaps arose from 2D in-plane peak-basin collapse
-     (predicted d_2D = 0.184 A vs GT d_2D = 2.092 A) caused by starting ODE trajectories
-     from blind Uniform([0, 1)^2) noise under an ungated 45-channel local 3x3 stencil.
-  2. Late steric auxiliary ramping (t >= 0.88) and under-converged step budgets (6,300
-     steps) allowed multi-modal cross-peak averaging before repulsive forces engaged.
-
-Key Phase G3 innovations (all strictly reference-free from `(Phi_cell, peak_tokens, C, L, Z_mult)`):
-  - Physics-informed column-bridged base distribution `p_0(x^(0) | Phi_cell, peaks, C, L, Z_mult)`:
-    assigns visible heavy/secondary atoms round-robin to distinct deconvolved `PeakToken2D`
-    columns sorted by HAADF intensity tier (with alternating `+/- expected_abs_dz_A` priors
-    for co-columnar pairs) and assigns invisible light atoms (`Z^1.7 / Z_max^1.7 < 0.15`) to
-    periodic Voronoi hollow sites on the 32x32 torus, plus an exploration mixture component
-    (wide jitter / permuted peak assignments) to preserve multi-modal coverage.
-  - Optional discrete Wyckoff/prototype mode conditioning (plugs seamlessly into
-    `wyckoff_and_prototypes_v3.py` when supplied).
-  - Time-gated local 3x3 torus stencil (`sigma(gate(t)) * phi_3x3`): global 8x8 + peak
-    assignment at early t, subpixel local locking as t -> 1.
-  - Earlier, stronger 3D steric + heteropolar bond + slab-thickness auxiliary loss (`t >= 0.55`).
-  - SO(3)-proper chiral alignment helper (`det(T) == -1` flips `dz -> -dz`).
+Flow-matching architecture on ``T^{2N} x R^N`` (in-plane fractional coordinates in ``[0, 1)^2``
+and zero-mean out-of-plane buckling in angstroms):
+  - Three-component physics bridge base distribution ``p_0`` combining fold-nested
+    anonymous-stoichiometry Wyckoff modes, deconvolved ``Z^1.7`` mass-conservation
+    column anchors (with alternating ``+/- expected_abs_dz_A`` for co-columnar pairs
+    and periodic Voronoi hollow sites for low-visibility light atoms ``Z^1.7 / Z_max^1.7 < 0.14``),
+    and a wide exploration component.
+  - Time-gated local 3x3 periodic torus stencil (``sigma(gate(t)) * phi_3x3``): global
+    8x8 + peak cross-attention at early ``t``, local subpixel locking as ``t -> 1``.
+  - Size-invariant steric clash penalty (``sum(clash^2) / N + 0.5 * max(clash^2)``) plus
+    heteropolar bond-length and slab-thickness auxiliary losses ramped over ``t >= 0.50``.
+  - Proper SO(3) chiral target registration helper (``det(T) == -1`` flips ``dz -> -dz``).
 """
 
 from __future__ import annotations
@@ -211,10 +202,7 @@ def build_column_anchor_bank(
     peak_tokens: Sequence[Any],
     is_low_signal: bool = False,
 ) -> Dict[str, Any]:
-    """Precompute strictly reference-free column anchors & Pauling `|dz|` priors for one crystal.
-
-    Called identically in training and inference (zero ground-truth coordinates used).
-    """
+    """Precompute Z^1.7 mass-conservation column anchors and Pauling `|dz|` priors for one crystal."""
     n = len(species)
     zs = species_atomic_numbers(species).astype(np.float32)
     z17 = np.power(np.maximum(zs, 1.0), 1.7)
@@ -341,10 +329,9 @@ def sample_column_bridge_noise_np(
     force_explore: Optional[bool] = None,
     mode_uv_dz: Optional[Tuple[np.ndarray, np.ndarray]] = None,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Sample `(uv0, z0_scaled)` from the physics-informed column/mode bridge base distribution.
+    """Sample `(uv0, z0_scaled)` from the column/mode bridge base distribution.
 
-    Uses the exact same reference-free sampling rule in training and inference so the marginal
-    `p_0` matches identically between train and test.
+    Uses the identical sampling rule during training and inference so the base marginal `p_0` matches.
     """
     a = max(float(bank["a"]), 2.0)
     b = max(float(bank["b"]), 2.0)
@@ -739,7 +726,7 @@ if HAS_TORCH:
 
 
     class TorchColumnModeFlowV3:
-        """GPU-resident native-FP32 trainer and column-bridged sampler for Phase G3."""
+        """GPU-resident FP32 trainer and column/mode-bridged Heun ODE sampler."""
 
         def __init__(
             self,
@@ -992,7 +979,7 @@ if HAS_TORCH:
                         bond_mse = (b_hw * (d3d_hat - b_btgt) ** 2).sum(dim=(1, 2)) / hw_sum
                         clash = torch.relu(r_lim - d3d_hat) * b_vp
                         # Size-invariant steric clash penalty: per-atom sum + worst-pair barrier
-                        # (avoids 1/(N*(N-1)) dilution on 8-12 atom crystals!)
+                        # Per-atom clash normalization avoids 1/(N*(N-1)) dilution on 8-12 atom cells.
                         n_act_f = torch.clamp(b_mask.float().sum(dim=1), min=1.0)
                         clash_sq = clash * clash
                         steric_mse = clash_sq.sum(dim=(1, 2)) / n_act_f + 0.50 * clash_sq.amax(dim=(1, 2))

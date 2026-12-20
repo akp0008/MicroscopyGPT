@@ -1,14 +1,9 @@
-"""Pure geometric peak-token initialization + 3D physics refinement baseline (no neural flow).
+"""Geometric peak-token initialization and 3D physical refinement baseline.
 
-Provides ``generate_peak_heuristic_structure(...)`` strictly for controlled
-generator-contribution ablations comparing:
-  - Geometric peak initialization + forward-STEM / 3D-bond refinement (NO neural flow), vs
-  - Trained conditional Riemannian flow-matching network (``CondCrystalFlow``) raw & refined.
-
-100% reference-structure-free: uses only the input STEM image, chemical formula,
-proposed 2D lattice cell, folded fractional conditioning field ``phi_cell``, and
-detected 2D ``peak_tokens``, together with Cordero covalent radii and Pauling
-electronegativities.
+Provides ``generate_peak_heuristic_structure(...)`` as a non-neural baseline that
+places atoms from the input STEM micrograph, chemical formula, proposed 2D lattice
+cell, folded fractional intensity field ``phi_cell``, and detected 2D ``peak_tokens``
+using Cordero covalent radii and Pauling electronegativities.
 """
 
 from __future__ import annotations
@@ -99,7 +94,7 @@ def _place_atoms_from_peaks_and_field(
     phi_cell: Optional[np.ndarray],
     peaks: List[Tuple[float, float, float]],
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Deterministic, reference-free geometric 3D placement from 2D peak tokens & covalent radii."""
+    """Deterministic geometric 3D placement from 2D peak tokens and covalent radii."""
     n = len(species)
     if n == 0:
         return np.zeros((0, 2), dtype=np.float64), np.zeros(0, dtype=np.float64)
@@ -273,10 +268,9 @@ def generate_peak_heuristic_structure(
     refiner_cfg: Optional[RefinerConfig] = None,
     orientation_mode: str = "fixed",
 ) -> Dict[str, Any]:
-    """Generate a full-3D crystal via pure geometric peak placement + 3D physics refinement.
+    """Generate a full-3D crystal via geometric peak placement and 3D physical refinement.
 
-    Designed strictly as a non-neural geometric baseline for generator-contribution
-    ablations (zero neural flow weights, zero reference structures).
+    Non-neural baseline placing atoms from 2D peak tokens and covalent radii.
 
     Args:
         img_uint8: ``(256, 256)`` STEM image or cached ``STEMRefinerContext``.

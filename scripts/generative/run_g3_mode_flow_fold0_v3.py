@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
-"""Phase G3 Exp D3: SO(3)-Aligned Mode-and-Column-Bridged ColumnModeFlowV3 (Fold 0).
+"""Fold-0 benchmark for SO(3)-aligned mode-and-column-bridged `ColumnModeFlowV3`.
 
-Combines all verified Phase G3 generative improvements on brightest-peak-anchored 5-channel `Phi_cell`
-+ `PeakToken2D (integrated_z17_frac)`:
-  1. Proper SO(3) chiral alignment (`align_crystal_to_field_so3`, `det(T)==-1 -> dz=-dz`),
-     eliminating the 33.4% bimodal +/-dz cancellation on centrosymmetric buckled slabs while
-     preserving 3D chirality on all chiral slabs.
-  2. Strictly fold-nested inner-GroupKFold (5-fold by formula) `WyckoffPrototypeBankV3` mode pools
-     for training (`65%` prototype-mode-bridged + `25%` Z^1.7 mass-conservation column-bridged
-     + `10%` wide exploration) with size-invariant steric repulsion (`sum(clash^2)/N + 0.5*max^2`).
-  3. Full Fold-0 evaluation via official pymatgen StructureMatcher comparing:
-       - `D3_ModeFlow_RAW_nopush` (1 mode-bridged neural draw, ZERO refiner, ZERO steric push!)
-       - `D3_ModeFlow_RAW_push`   (1 mode-bridged neural draw, ZERO refiner, gentle steric push)
-       - `D3_ModeFlow_Only_RefV3` (6 mode-bridged + 2 col-bridged neural draws + `refiner_v3` + `predict_slab_c`)
-       - `D3_Joint_ModeFlow_Wyckoff6_F1v4C4` (full Phase G3 unified pipeline on Factor-1 v4 C4 cells!)
+Evaluates on brightest-peak-anchored 5-channel `Phi_cell` and `PeakToken2D (integrated_z17_frac)`:
+  1. Proper SO(3) chiral alignment (`align_crystal_to_field_so3`, `det(T)==-1 -> dz=-dz`).
+  2. Fold-nested out-of-formula 5-fold inner-GroupKFold `WyckoffPrototypeBankV3` mode pools
+     (`65%` mode-bridged, `25%` Z^1.7 column-bridged, `10%` wide exploration) with per-atom
+     steric clash normalization (`sum(clash^2)/N + 0.5*max^2`).
+  3. Fold-0 evaluation via `pymatgen` `StructureMatcher`:
+       - `D3_ModeFlow_RAW_nopush` (1 mode-bridged draw, unrefined, no steric push)
+       - `D3_ModeFlow_RAW_push`   (1 mode-bridged draw, unrefined, gentle steric push)
+       - `D3_ModeFlow_Only_RefV3` (6 mode-bridged + 2 col-bridged draws + `refiner_v3` + `predict_slab_c`)
+       - `D3_Joint_ModeFlow_Wyckoff6_F1v4C4` (combined flow + Wyckoff6 on Factor-1 v4 C4 cells)
 """
 
 from __future__ import annotations
@@ -292,7 +289,7 @@ def main() -> None:
             )
         print(f"[Train] Finished {args.epochs} epochs in {train_time_s:.1f}s (final_loss={final_loss:.5f})", flush=True)
 
-    # 1. Measure single-draw Mode-Bridged RAW (no steric push & gentle steric push, ZERO refiner!)
+    # 1. Measure single-draw mode-bridged RAW (without and with gentle steric push, unrefined).
     raw_items = []
     raw_meta = []
     for r_idx, r in enumerate(val_recs):
@@ -341,7 +338,7 @@ def main() -> None:
     res_all["D3_ModeFlow_RAW_nopush"] = _summarize(evaluate_predictions(pos_raw_np, split="dev_train", fold=None, subset_to_predictions=True), "D3_ModeFlow_RAW_nopush")
     res_all["D3_ModeFlow_RAW_push"] = _summarize(evaluate_predictions(pos_raw_p, split="dev_train", fold=None, subset_to_predictions=True), "D3_ModeFlow_RAW_push")
 
-    # 2. Mode-Bridged Flow ONLY + refiner_v3 (6 mode-bridged + 2 col-bridged neural draws, NO unrefined Wyckoff modes!)
+    # 2. Mode-bridged flow only + refiner_v3 (6 mode-bridged + 2 col-bridged draws, no unrefined Wyckoff templates).
     out_flow_only = generate_and_refine_v3(
         val_recs, cond_by_id, f1v4_preds, model, outer_bank,
         cfg=G3PipelineConfig(
@@ -356,7 +353,7 @@ def main() -> None:
         "D3_ModeFlow_Only_RefV3",
     )
 
-    # 3. Full Unified Phase G3 Joint Pipeline: Mode-Bridged Flow (6+2) + Wyckoff6 + refiner_v3 + predict_slab_c
+    # 3. Combined flow (6+2) + Wyckoff6 + refiner_v3 + predict_slab_c.
     out_joint = generate_and_refine_v3(
         val_recs, cond_by_id, f1v4_preds, model, outer_bank,
         cfg=G3PipelineConfig(

@@ -1,25 +1,20 @@
-"""Surgical Fold-Strict Pairwise Cell Arbiters for Phase G3 Factor-1 v4.
+"""Targeted pairwise cell arbiters for Factor-1 v4 lattice disambiguation.
 
-Rather than diluting specialized symmetry/sublattice invariants inside a 550-feature global
-multiclass hypothesis ranker over 21k mostly-hexagonal rows, this module keeps the lean
-Factor-1 v3 global proposer and applies three targeted, strictly fold-trained physics arbiters
-only on the exact competing-cell regimes responsible for >55% of remaining lattice-a error:
+Keeps the Factor-1 v3 global hypothesis proposer lean and applies three targeted
+fold-trained arbiters on competing-cell regimes:
 
-  1. `RectSwapArbiter`: 1-bit canonical `(H_short vs H_long)` binary arbiter trained strictly on
+  1. `RectSwapArbiter`: canonical `(H_short vs H_long)` binary arbiter trained on
      anisotropic rectangular pairs (`|a_2 - b_1| <= 0.04, |b_2 - a_1| <= 0.04, a_long - a_short > 0.03`)
-     using origin-invariant Hauptman-Karle 3-phase invariants, decoupled glide parity, dimer/trough
-     asymmetry, Cartesian peak Hessian curvature anisotropy (`cell_field_v3.py`), rule-free
-     crystallographic symmetry scores, and sanitized formula-blind stoichiometry priors (zero
-     `cryst_rule_pred_a` shortcut).
-  2. `SquareScaleArbiter`: 1-bit canonical `(H_small vs H_large)` binary arbiter trained strictly on
-     near-square `sqrt(2)` / `2x2` competing pairs (`|a - b| <= 0.12, |gamma - 90| <= 3.5`) using
-     secondary-to-primary sublattice ratio `I_2/I_1` vs `(Z_2/Z_1)^1.7`, full-torus `(0.5, 0.5)`
-     C-centering correlation, odd-`(h+k)` power fraction, per-hypothesis column multiplicity,
+     using origin-invariant Hauptman-Karle 3-phase invariants, decoupled glide parity,
+     trough asymmetry, Cartesian peak Hessian curvature anisotropy (`cell_field_v3.py`),
+     crystallographic symmetry scores, and stoichiometry priors.
+  2. `SquareScaleArbiter`: canonical `(H_small vs H_large)` binary arbiter trained on
+     near-square `sqrt(2)` and `2x` competing pairs (`|a - b| <= 0.12, |gamma - 90| <= 3.5`)
+     using secondary-to-primary sublattice contrast `I_2/I_1` vs `(Z_2/Z_1)^1.7`, full-torus
+     `(0.5, 0.5)` C-centering correlation, odd-`(h+k)` power fraction, column multiplicity,
      VarPro BIC/xpred, and covalent packing compatibility.
-  3. `SpecialRegimePhysicsModel`: Fold-strict linear covalent-radii scaling for out-of-plane
-     monoclinic `1:1:1` TM-chalcohalide (`M4X4Y4`) edge-on 1D stripes and noise-only blank frames.
-
-All features are strictly reference-free and live-computable from `(img_uint8, composition)`.
+  3. `SpecialRegimePhysicsModel`: linear covalent-radii scaling for out-of-plane monoclinic
+     `1:1:1` transition-metal chalcohalide (`M4X4Y4`) edge-on 1D stripes and blank frames.
 """
 
 from __future__ import annotations
@@ -190,7 +185,7 @@ def _rect_pair_features(
     a_s, b_s = float(h_short["a"]), float(h_short["b"])
     a_l, b_l = float(h_long["a"]), float(h_long["b"])
     ar = a_l / max(a_s, 1e-4)
-    diff_v3 = (obs_short - obs_long).astype(np.float32)  # 39 dims (exact antisymmetric signal!)
+    diff_v3 = (obs_short - obs_long).astype(np.float32)  # 39-dim antisymmetric u <-> v difference.
     sym_v3 = np.array(
         [0.5 * float(obs_short[idx] + obs_long[idx]) for idx in _RECT_SYM_V3_IDXS], dtype=np.float32
     )
@@ -453,7 +448,7 @@ class SurgicalCellArbitersV4:
                 y_rect.append(1 if gt_a < gt_b else 0)
                 g_rect.append(groups[i])
 
-            # 2. Square sqrt(2) / 2x pairs (BOTH smaller and larger partners!)
+            # 2. Square sqrt(2) and 2x pairs (both smaller and larger partners).
             for ism, ilg in find_all_square_scale_pairs_in_hyps(hyps, gt_a, gt_b, gt_g):
                 vp_sm = _extract_varpro_vec(int(hyps[ism]["hypothesis_id"]), vp_ent)
                 vp_lg = _extract_varpro_vec(int(hyps[ilg]["hypothesis_id"]), vp_ent)
@@ -561,7 +556,7 @@ class SurgicalCellArbitersV4:
                 rule_a = _sf(c_d.get("cryst_rule_pred_a", 0.0))
                 base_follows_rule = (rule_a > 0.5) and (abs(float(p0["a"]) - rule_a) <= 0.05)
 
-                # Calibrated override: if arbiter disagrees strongly (> thresh), swap Top-1 to its exact partner!
+                # Swap Top-1 to its competing partner when arbiter probability exceeds threshold.
                 # Note: slightly gentler threshold if base was uncertain (p_cell < 0.85)
                 eff_thresh = rect_override_thresh - (0.08 if float(p0.get("prob_cell", 1.0)) < 0.85 else 0.0)
                 meta = {
@@ -598,7 +593,7 @@ class SurgicalCellArbitersV4:
                     meta["action"] = "rect_flipped"
                     return props, meta
 
-        # 3. Square sqrt(2) / 2x Scale Arbiter (check BOTH smaller a/sqrt(2) AND larger a*sqrt(2) partners!)
+        # 3. Square sqrt(2) and 2x scale arbiter (checks both a/sqrt(2) and a*sqrt(2) partners).
         if enable_sq and self.sq_ens is not None:
             sq_pairs = find_all_square_scale_pairs_in_hyps(hyps, float(p0["a"]), float(p0["b"]), float(p0["gamma_deg"]))
             best_flip_p = 0.0

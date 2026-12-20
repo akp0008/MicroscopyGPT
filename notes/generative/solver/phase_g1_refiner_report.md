@@ -1,7 +1,6 @@
-# Phase G1 Full-3D Forward-STEM Likelihood Scorer & Joint Continuous Refiner
+# Full-3D Forward-STEM Likelihood Scorer and Joint Continuous Refiner
 
-**Branch**: `gen-atomgen` (created from `v1.0.2` @ `77097b9a9360737e5ada0f554ae020dc277bb5f5`; `0` frozen `v1.0.2` files modified; `0` audit or test targets read).
-**Owned Modules**:
+Modules documented:
 - `src/generative/refinement/structure_refiner.py`
 - `src/generative/refinement/__init__.py`
 - `src/generative/refinement/benchmark_refiner.py`
@@ -33,7 +32,7 @@ $$\mathcal{S} = \big(a, b, c, \alpha{=}90^\circ, \beta{=}90^\circ, \gamma,\; \{(
 
 ---
 
-## 2. Verified `dev_train` Benchmarks (`0` audit, `0` test)
+## 2. Development-Split Benchmarks (`dev_train`)
 
 All numbers below are from `src/generative/refinement/benchmark_refiner.py` (`src/generative/refinement/outputs/phase_g1_refiner_benchmark.json`, `27.12 s` across 16 CPU cores) and end-to-end `src/generative/evaluation/evaluate_structures.py` (`backend="sandbox"`).
 
@@ -103,7 +102,7 @@ Realistic generative perturbations: `da, db ~ N(0, 0.08 A)`, `dgamma ~ N(0, 0.8 
 
 ---
 
-## 3. Clean Integration Guide for `CondCrystalFlow`
+## 3. Usage Example for `CondCrystalFlow`
 
 ```python
 from src.generative.refinement import (
@@ -140,5 +139,5 @@ best_cand = ranked[0].refined
 out7 = best_cand.to_canonical_crystal(composition=composition).to_atomgen_7_outputs()
 ```
 
-**Fast Throughput Tip for Full 5-Fold `dev_train` (`2,766` crystals)**:
+**Throughput note for 5-fold `dev_train` (`2,766` crystals)**:
 - Set `OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1` and parallelize across 32–48 CPU cores (`ProcessPoolExecutor`): refining `top_m_refine=2` candidates across `553` Fold-0 validation crystals takes **`~20–25 s` wall time** (or `~100 s` across all `2,766` OOF crystals; set `RefinerConfig(max_iter=15)` for ~1.5x faster screening/refinement during rapid ablations).

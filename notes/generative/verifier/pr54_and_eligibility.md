@@ -15,8 +15,6 @@ Inspection of pull request `#54` on `atomgptlab/jarvis_leaderboard` (*"Add fft_t
 2. **Complete 7-File `AtomGen` Submission Suite**: All seven `c2db_stem*` benchmark archives (`stem-c2db-test-rmse` plus `stem_{a,b,c,alpha,beta,gamma}-c2db-test-mae`) must be produced self-consistently from the generated 3D crystal structures.
 3. **Preservation of Scalar `v1.0.2` Baseline**: Existing scalar-only `c2db_stem_a` work (`v1.0.2`, PR `#55`) remains preserved without modification as a standalone benchmark record on `master`, while full 3D generative development proceeds independently on branch `gen-atomgen`.
 
----
-
 ## 2. Code-Verified `jarvis_leaderboard` `AtomGen` Specification
 
 Audited directly against `external/jarvis_leaderboard` (`develop` @ `abe047f2d23b55c526a0a4f8b9a97e642acca857`, `jarvis_leaderboard/rebuild.py` lines 243–560) and `external/jarvis` (`usnistgov/jarvis` @ `3b0c9d0f0c15759135de857dbc93e010db01eb29`, `jarvis/io/vasp/inputs.py` lines 16–190), using training-split benchmark records only (`test` targets strictly uninspected).
@@ -94,8 +92,6 @@ Exact canonical construction and round-trip behavior verified across all `2,766`
 - In `rebuild.py`, each `.csv.zip` is scored independently (`metric == "rmse"` on POSCAR strings; `metric == "mae"` on scalar floats).
 - Across all `3,155` training records in `benchmarks/AI/AtomGen/c2db_stem*.json.zip`, the scalar benchmark targets equal `Poscar.from_string(poscar_str).atoms.lattice.abc` and `.angles` (`max_diff = 0.000000` on `a, c, alpha, beta, gamma`; `max_diff = 0.000006 Å` on `b` from 5-decimal Cartesian vector serialization).
 - Both existing merged methodologies (`brezelstem/make_submission.py` lines 40–61 and `atomgpt` `make_atomgen.py`) extract `(a, b, c, alpha, beta, gamma)` directly from the generated structure. Under the PR `#54` eligibility rule, all six scalar CSVs must be derived self-consistently from the generated POSCAR (`Poscar.from_string(pred_poscar).atoms.lattice`), never from a separate scalar-only model.
-
----
 
 ## 3. Precedent Analysis and Draft Hybrid-Eligibility Question for User Review
 

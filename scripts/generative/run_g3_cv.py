@@ -1,25 +1,22 @@
 #!/usr/bin/env python3
-"""Phase G3 Full 10-Fold OOF Runner (5 rep_folds + 5 group_folds, n = 2,766 each).
+"""10-fold OOF runner for CondCrystalFlowV3 (`5 rep_folds + 5 group_folds`, `n = 2,766` each).
 
-Trains and evaluates the unified Phase G3 generative crystal reconstruction system
-strictly out-of-fold on `dev_train_ids` (never touching `audit_ids` or official test):
-  - Factor-1 v4 C5 discrete 2D lattice + Z_mult proposals (`factor1_v4_c5_10fold_oof_preds.json`):
-    Factor-1 v3 + both-direction `SquareScaleArbiter` + `Edge-On M4X4Y4` physics scaling
-    + 3D forward-STEM competing-cell discriminator on uncertain top-view frames (`p0 < 0.72`).
-  - Proper SO(3)-aligned 5-channel brightest-peak `Phi_cell` + `PeakToken2D (integrated_z17_frac)`.
-  - Fold-strict `WyckoffPrototypeBankV3` (`max_modes = 6`, zero formula memorization) +
-    strictly out-of-formula 5-fold inner-GroupKFold mode pools for flow training.
-  - Mode-and-Column-Bridged `TorchColumnModeFlowV3` (`65%` fold-nested Wyckoff mode bridge +
-    `25%` Z^1.7 mass-conservation column anchor + `10%` wide exploration, size-invariant steric loss).
-  - Decoupled 3-stage `refiner_v3` (`prior_weight = 0.0`, visibility-SNR Stage 1 + clash-gated
-    Stage 2 `Delta_z` + Bragg-SNR-gated centering/glide projection + `c_policy = "preserve"`).
-  - Fold-strict blended slab-c reconstructor: `0.60 * DirectSlabCRegressorV3 + 0.40 * predict_slab_c`,
-    clamped `>= h_slab + 11.5 A`.
+Trains and evaluates the v3 generative crystal reconstruction pipeline out-of-fold on `dev_train_ids`:
+  - Factor-1 v4 C5 discrete 2D lattice and Z_mult proposals (`factor1_v4_c5_10fold_oof_preds.json`):
+    Factor-1 v3, both-direction square-scale arbiter, edge-on `M4X4Y4` scaling, and 3D
+    forward-STEM competing-cell BIC reranking on uncertain top-view frames (`p0 < 0.72`).
+  - Proper SO(3)-aligned 5-channel brightest-peak `Phi_cell` and `PeakToken2D (integrated_z17_frac)`.
+  - Fold-trained `WyckoffPrototypeBankV3` (`max_modes = 6`, keyed by anonymous stoichiometry)
+    and out-of-formula 5-fold inner-GroupKFold mode pools for flow training.
+  - Mode-and-column-bridged `TorchColumnModeFlowV3` (`65%` Wyckoff mode bridge, `25%` Z^1.7
+    mass-conservation column anchor, `10%` wide exploration, per-atom steric loss).
+  - Decoupled 3-stage `refiner_v3` (`prior_weight = 0.0`, `c_policy = "preserve"`).
+  - Blended slab-c reconstructor: `max(0.60 * DirectSlabCRegressorV3 + 0.40 * predict_slab_c, h_slab + 11.5 A)`.
 
-Evaluates three paired policies strictly via official `pymatgen` `StructureMatcher`:
-  1. `raw_nopush`: Single mode-bridged neural flow draw (`steric_push = False`, ZERO refiner).
-  2. `flow_only_refv3`: Pure neural draws (`6` mode-bridged + `2` col-bridged) + `refiner_v3`.
-  3. `joint_refv3`: Full unified Phase G3 pool (`6+2` neural draws + `6` Wyckoff modes) + `refiner_v3`.
+Evaluates three paired policies via `pymatgen` `StructureMatcher`:
+  1. `raw_nopush`: Single mode-bridged neural flow draw (`steric_push = False`, unrefined).
+  2. `flow_only_refv3`: Neural draws (`6` mode-bridged + `2` col-bridged) + `refiner_v3`.
+  3. `joint_refv3`: Combined neural draws (`6+2`) and Wyckoff modes (`6`) + `refiner_v3`.
 """
 
 from __future__ import annotations
@@ -423,7 +420,7 @@ def run_one_fold(
                 flush=True,
             )
 
-    # 3. Single batched GPU sampling pass for all (6 mode-bridged + 2 col-bridged) neural draws!
+    # 3. Single batched GPU sampling pass for all (6 mode-bridged + 2 col-bridged) neural draws.
     #    Draw 0 without steric push -> `raw_nopush` (pure unrefined single neural draw).
     #    All 8 draws with gentle steric push -> shared `precomputed_flow_draws_by_id` for BOTH
     #    `flow_only_refv3` and `joint_refv3` (100% paired & cuts GPU inference in half).

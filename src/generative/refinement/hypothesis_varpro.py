@@ -1,13 +1,12 @@
-"""Per-hypothesis fast 4-quadrant Cholesky-NNLS VarPro forward-STEM cell scorer.
+"""Per-hypothesis 4-quadrant Cholesky-NNLS variable-projection forward-STEM cell scorer.
 
-Provides both:
-  1. Pure leak-free live callable ``score_hypotheses_varpro(img_uint8, hypotheses)``
-     taking only the 256x256 STEM image and candidate 2D lattice hypotheses
-     ``(va_rc_px, vb_rc_px)`` — zero IDs, zero targets, read-only reuse of the
-     4-quadrant Gram-matrix Cholesky-NNLS engine in ``src.solver.cell_evaluator``.
+Provides:
+  1. ``score_hypotheses_varpro(img_uint8, hypotheses)`` scoring candidate 2D lattice
+     hypotheses ``(va_rc_px, vb_rc_px)`` from a 256x256 STEM micrograph using the
+     4-quadrant Gram-matrix Cholesky-NNLS solver in ``src.solver.cell_evaluator``.
   2. Multi-core ``dev_train`` precomputation script saving per-hypothesis VarPro
      features to ``src/generative/refinement/outputs/dev_train_hyp_varpro.pkl``
-     with strict live-vs-cached bit-exact parity verification.
+     with live-vs-cached parity checks.
 """
 
 from __future__ import annotations
@@ -23,7 +22,6 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-# Read-only imports from frozen v1.0.2 forward-model evaluator
 from src.solver.cell_evaluator import (
     _cell_signature,
     empty_cell_metrics,
@@ -78,7 +76,7 @@ def _get_varpro_renderer() -> VariableWidthSTEMRenderer:
 def detect_low_signal_and_edge_on_stripe(img_uint8: np.ndarray) -> Dict[str, Any]:
     """Detect blank noise-only frames and true 1D edge-on monolayer stripe images.
 
-    Matches the exact Phase G2 signal-regime detector in ``cell_field.py``:
+    Matches the signal-regime detector in ``cell_field.py``:
       - ``is_low_signal``: blank monoclinic/edge-on noise frames with ptp < 85
         and std < 12 (in 0..255 uint8 units).
       - ``is_edge_on_stripe``: central or border-wrapped 1D vertical/horizontal
@@ -428,7 +426,7 @@ def build_dev_train_hyp_varpro_cache(
 
     wall_s = time.perf_counter() - t0
 
-    # Strict live-vs-cached parity verification on diverse sample of dev_train records
+    # Verify live-vs-cached parity on a sample of dev_train records
     parity_max_diff = 0.0
     check_ids = [dev_ids[i] for i in np.linspace(0, len(dev_ids) - 1, verify_parity_n, dtype=int)]
     for rid in check_ids:
@@ -447,7 +445,6 @@ def build_dev_train_hyp_varpro_cache(
                     continue
                 parity_max_diff = max(parity_max_diff, abs(lv - cv))
 
-    # Compute summary diagnostics
     n_low = sum(1 for v in by_id.values() if v["is_low_signal"])
     n_stripe = sum(1 for v in by_id.values() if v["is_edge_on_stripe"])
     n_2d = sum(1 for v in by_id.values() if v["has_2d_stem_signal"])

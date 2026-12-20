@@ -1,23 +1,23 @@
-"""Canonical 3D 2D-material slab codec, gauge canonicalization, and periodic Hungarian alignment.
+"""Canonical 3D slab representation, gauge canonicalization, and periodic Hungarian alignment.
 
-Provides a reversible representation between full 3D C2DB crystal slabs (JARVIS ``Poscar`` /
-``TrainRecord``) and the canonical generative coordinates:
+Provides a reversible mapping between 3D C2DB crystal slabs (JARVIS ``Poscar`` /
+``TrainRecord``) and canonical generative coordinates:
 
     (Z_mult, a, b, c, 90.0, 90.0, gamma, {(s_i, u_i, v_i, delta_z_i)}_{i=1}^N)
 
 where:
-- ``alpha = beta = 90.0`` holds across 100% of ``dev_train`` C2DB slabs (``n = 2,766``),
-  orienting ``c`` along the Cartesian z-axis perpendicular to the 2D ``(a, b, gamma)`` plane;
+- ``alpha = beta = 90.0`` across C2DB ``[001]`` slabs, orienting ``c`` along the
+  Cartesian z-axis perpendicular to the 2D ``(a, b, gamma)`` plane;
 - ``delta_z_i = (w_i_unwrapped - w_bar) * c`` (in Angstroms, zero-mean across the N atoms)
-  decouples physical 3D sublayer buckling from the vacuum-padded c-axis length
+  decouples 3D sublayer buckling from the vacuum-padded c-axis length
   (C2DB median vacuum padding ``c - h_slab = 15.00 A``);
-- 2D fractional coordinates ``(u_i, v_i)`` in ``[0, 1)^2`` are deterministically anchored at
-  the peak projected HAADF ``Z^1.7`` column density ``(0, 0)`` (aligning directly with the
-  origin-anchored ``32 x 32`` STEM conditioning field ``Phi_cell(u, v)``), with species slots
-  ordered by ``(-Z, symbol)`` and vertical ``z -> -z`` reflection gauge fixed deterministically;
-- ``species_hungarian_align`` and ``periodic_hungarian_coordinate_loss`` provide exact
-  species-preserving Optimal Transport coupling on ``T^2 x R`` for Riemannian Flow Matching
-  and translation-/permutation-invariant 3D coordinate evaluation.
+- 2D fractional coordinates ``(u_i, v_i)`` in ``[0, 1)^2`` are anchored at the peak
+  projected HAADF ``Z^1.7`` column density ``(0, 0)`` (matching the origin-anchored
+  ``32 x 32`` STEM conditioning field ``Phi_cell(u, v)``), with species slots ordered
+  by ``(-Z, symbol)`` and vertical ``z -> -z`` reflection polarity fixed deterministically;
+- ``species_hungarian_align`` and ``periodic_hungarian_coordinate_loss`` compute
+  species-preserving Hungarian couplings on ``T^2 x R`` for flow-matching velocity
+  targets and translation-/permutation-invariant 3D coordinate evaluation.
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def _species_sort_key(symbol: str) -> Tuple[int, str]:
 
 
 def _clean_mod1(arr: np.ndarray, wrap_eps: float = 1e-9) -> np.ndarray:
-    """Wrap fractional coordinates into [0, 1) while snapping 1 - eps cleanly to 0.0."""
+    """Wrap fractional coordinates into [0, 1) while snapping 1 - eps to 0.0."""
     out = np.mod(np.asarray(arr, dtype=np.float64), 1.0)
     out = np.where((out >= 1.0 - wrap_eps) | (out < wrap_eps), 0.0, out)
     return out
@@ -97,7 +97,7 @@ def parse_reduced_formula(composition: str) -> Tuple[Dict[str, int], int]:
 
 
 def format_reduced_formula(reduced_counts: Dict[str, int]) -> str:
-    """Format a reduced formula dictionary deterministically in canonical (-Z, symbol) order."""
+    """Format a reduced formula dictionary in canonical (-Z, symbol) order."""
     parts = []
     for el in sorted(reduced_counts.keys(), key=_species_sort_key):
         cnt = int(reduced_counts[el])
@@ -138,10 +138,10 @@ def compute_z_mult_covalent_compatibility(
     gamma: float,
     candidate_z_mults: Sequence[int] = SUPPORTED_Z_MULTS,
 ) -> Dict[str, Any]:
-    """Analytical covalent-area packing compatibility for cell multiplicity Z_mult in {1, 2, 4}.
+    """Covalent-area packing compatibility for unit-cell multiplicity Z_mult in {1, 2, 4}.
 
-    Across all 2,766 ``dev_train`` C2DB crystals, ``area_2d / (Z_mult * cov_area_reduced)`` has
-    median ~0.66 (and ``area_2d / N_atoms`` has median ~3.40 A^2/atom across Z_mult = 1, 2, 4).
+    Across C2DB 2D slabs, ``area_2d / (Z_mult * cov_area_reduced)`` has median ~0.66
+    (and ``area_2d / N_atoms`` has median ~3.40 A^2/atom across Z_mult = 1, 2, 4).
     """
     reduced, _ = parse_reduced_formula(composition)
     n_red = sum(reduced.values())
@@ -152,7 +152,7 @@ def compute_z_mult_covalent_compatibility(
     stoich = anonymous_stoichiometry(composition)
     area_2d = float(a) * float(b) * max(math.sin(math.radians(float(gamma))), 1e-4)
 
-    # Analytical log-ratio distance to physical equilibrium 2D packing ratio (~0.665)
+    # Log-ratio distance to equilibrium 2D covalent packing ratio (~0.665)
     target_ratio = 0.665
     scores: Dict[int, float] = {}
     packing_ratios: Dict[int, float] = {}
@@ -161,7 +161,7 @@ def compute_z_mult_covalent_compatibility(
         ratio = area_2d / max(zm_i * cov_area_red, 1e-6)
         packing_ratios[zm_i] = float(ratio)
         log_pen = abs(math.log(max(ratio, 1e-4) / target_ratio))
-        # Enforce max atom count soft physical ceiling (N <= 16)
+        # Soft penalty above N = 16 atoms per cell
         if zm_i * n_red > 16:
             log_pen += 1.5
         scores[zm_i] = float(-log_pen)
@@ -191,7 +191,7 @@ def lattice_matrix_from_parameters(
     gamma: float = 90.0,
     round_off: Optional[int] = 5,
 ) -> np.ndarray:
-    """Construct exact JARVIS ``Lattice.from_parameters`` 3x3 row-vector lattice matrix."""
+    """Construct JARVIS ``Lattice.from_parameters`` 3x3 row-vector lattice matrix."""
     ar, br, gr = np.radians([float(alpha), float(beta), float(gamma)])
     ca, cb, cg = math.cos(ar), math.cos(br), math.cos(gr)
     sa, sb, _ = math.sin(ar), math.sin(br), math.sin(gr)
@@ -314,7 +314,7 @@ def canonicalize_slab_coordinates(
             - ``"heaviest_atom"``: shift ``(u, v)`` to an atom of highest atomic number ``Z``.
             - ``"none"``: keep input ``(u, v)`` modulo 1 without shifting origin.
         fix_z_polarity: If True, resolve ``delta_z -> -delta_z`` top/bottom reflection symmetry
-            deterministically so generative flow-matching targets never cancel across ``+z/-z``.
+            deterministically so flow-matching targets do not cancel across ``+z/-z``.
         psf_sigma_A: Gaussian probe width (A) used to evaluate column overlap in ``"haadf_peak"``.
     """
     n = len(species)
@@ -358,7 +358,6 @@ def canonicalize_slab_coordinates(
             uv_shift = uv[anchor_idx].copy()
             uv_cand = _clean_mod1(uv - uv_shift[None, :])
 
-        # Test z_sign in (+1, -1) if fix_z_polarity is requested, else only +1
         z_signs = (1, -1) if fix_z_polarity else (1,)
         valid_z_signs: List[int] = []
         if fix_z_polarity:
@@ -372,7 +371,7 @@ def canonicalize_slab_coordinates(
 
         for z_sign in valid_z_signs:
             dz_cand = float(z_sign) * dz
-            # Sort atoms deterministically by canonical species key, then (u, v, -dz)
+            # Order atoms by canonical species key, then (u, v, -dz)
             order = sorted(
                 range(n),
                 key=lambda i: (
@@ -514,7 +513,7 @@ class CanonicalCrystal:
         return self.frac_coords() @ self.lattice_matrix(round_off=None)
 
     def restore_raw_coordinates(self) -> Tuple[List[str], np.ndarray]:
-        """Restore exact pre-canonicalization atom order, 2D origin shift, and z-sign if available."""
+        """Restore pre-canonicalization atom order, 2D origin shift, and z-sign when stored."""
         if self.gauge_info is None:
             return list(self.species), self.frac_coords()
         inv_perm = np.asarray(self.gauge_info["inv_perm"], dtype=np.int32)
@@ -635,7 +634,7 @@ class CanonicalCrystal:
         return "\n".join(lines)
 
     def to_atomgen_7_outputs(self, comment: str = "System") -> Dict[str, Any]:
-        """Extract all 7 ``AI-AtomGen-stem*-c2db-test-*`` outputs self-consistently from this 3D crystal."""
+        """Extract the escaped POSCAR and six scalar lattice parameters from this 3D crystal."""
         return {
             "stem": self.to_csv_poscar_string(comment=comment),
             "stem_a": float(self.a),
@@ -872,13 +871,12 @@ def from_poscar_string(
     )
     a, b, c, alpha, beta, gamma = parameters_from_lattice_matrix(lat_mat)
     if not is_cartesian:
-        # Convert fractional coords on arbitrary 3D lattice basis into standard Lattice.from_parameters basis
-        # (Exact identity when POSCAR was written by Lattice.from_parameters; handles rotated bases cleanly too)
+        # Express fractional coordinates in the standard Lattice.from_parameters basis
         cart = coords @ lat_mat
         std_lat = lattice_matrix_from_parameters(a, b, c, alpha, beta, gamma, round_off=None)
         rot_check = np.max(np.abs(lat_mat - std_lat))
         if rot_check > 1e-3:
-            # Align Cartesian frame if input POSCAR used a non-standard global 3D rotation
+            # Preserve input fractional coordinates when POSCAR uses a rotated Cartesian frame
             fc = coords
         else:
             fc = cart @ np.linalg.inv(std_lat)
@@ -922,13 +920,11 @@ def species_hungarian_align(
     b: float,
     gamma: float,
 ) -> Dict[str, Any]:
-    """Exact species-preserving Optimal Transport (Hungarian) alignment on ``T^2 x R``.
+    """Species-preserving Hungarian alignment on ``T^2 x R``.
 
     Finds the species-preserving permutation ``perm`` of ``target`` minimizing
-    ``sum_i (||Delta r_2D(u_tgt[perm[i]] - u_src[i])||^2 + (dz_tgt[perm[i]] - dz_src[i])^2)``.
-
-    Directly usable inside Riemannian Flow Matching to compute non-crossing minimum-image
-    torus velocity targets ``(delta_uv_torus, delta_dz_A)``.
+    ``sum_i (||Delta r_2D(u_tgt[perm[i]] - u_src[i])||^2 + (dz_tgt[perm[i]] - dz_src[i])^2)``,
+    returning minimum-image torus displacements ``(delta_uv_torus, delta_dz_A)``.
     """
     src_uv = _clean_mod1(np.asarray(source_uv, dtype=np.float64).reshape((-1, 2)))
     tgt_uv = _clean_mod1(np.asarray(target_uv, dtype=np.float64).reshape((-1, 2)))
@@ -1083,7 +1079,7 @@ def periodic_hungarian_coordinate_loss(
 
 
 def classify_3d_slab_archetype(crystal: CanonicalCrystal) -> Tuple[str, int]:
-    """Classify a canonical 3D slab into its condensed-matter stacking/buckling archetype and sublayer count."""
+    """Classify a 3D slab by stacking/buckling archetype and sublayer count."""
     dz_sorted = np.sort(crystal.delta_z_A)
     n_sublayers = 1
     for k in range(1, len(dz_sorted)):
@@ -1121,10 +1117,7 @@ def classify_3d_slab_archetype(crystal: CanonicalCrystal) -> Tuple[str, int]:
 
 
 def build_dev_train_canonical_dataset() -> Dict[str, Any]:
-    """Encode all 2,766 ``dev_train_ids`` into ``CanonicalCrystal`` objects, padded arrays, and statistics.
-
-    Strictly restricted to ``dev_train_ids`` (``n = 2,766``; ``0`` ``audit_ids`` and ``0`` ``test`` accessed).
-    """
+    """Encode the 2,766 ``dev_train_ids`` structures into ``CanonicalCrystal`` objects, padded arrays, and summary statistics."""
     from src.data_interface.loader import REPO_ROOT, load_train_records
 
     splits_path = REPO_ROOT / "data" / "splits" / "splits_v1.json"
@@ -1181,7 +1174,7 @@ def build_dev_train_canonical_dataset() -> Dict[str, Any]:
         cryst = encode_train_record(rec, origin_mode="haadf_peak", fix_z_polarity=True)
         by_id[rid] = cryst
 
-        # Verify round-trip POSCAR serialization and coordinate alignment
+        # Round-trip POSCAR serialization check
         csv_poscar = cryst.to_csv_poscar_string(comment=rid)
         decoded = from_poscar_string(csv_poscar, composition=rec.composition, origin_mode="none", fix_z_polarity=False)
         param_err = max(
@@ -1195,7 +1188,7 @@ def build_dev_train_canonical_dataset() -> Dict[str, Any]:
         if param_err > max_poscar_param_err:
             max_poscar_param_err = param_err
 
-        # Fast self-consistency check without global search (decoded is already in cryst's gauge!)
+        # Compare decoded coordinates directly in the canonical gauge
         self_al = species_hungarian_align(
             np.column_stack([decoded.u, decoded.v]),
             decoded.delta_z_A,

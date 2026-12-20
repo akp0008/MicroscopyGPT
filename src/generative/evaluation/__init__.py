@@ -1,4 +1,4 @@
-"""Full-structure evaluation and AtomGen 7-file verification utilities."""
+"""3D crystal structure evaluation and 7-archive submission validation utilities."""
 
 from src.generative.evaluation.evaluate_structures import (
     OFFICIAL_ATOMGEN_FILES,

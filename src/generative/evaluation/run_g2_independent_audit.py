@@ -1,18 +1,15 @@
-"""Independent Phase G2 10-fold (rep_folds + group_folds) & ablation verification driver.
+"""10-fold out-of-fold (`rep_folds` + `group_folds`) and ablation verification script (`CondCrystalFlowV2`).
 
-Executes in parallel across CPU workers:
-1. Official `pymatgen` `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)` evaluation
-   across all 6 full-2,766 OOF prediction files (`rep_folds` and `group_folds` x
-   `{raw, fixed_refined, gated_refined}` = 16,596 generated 3D crystal structures),
-   producing pooled 2,766 metrics and exact per-fold (`fold_0..fold_4`) breakdowns.
-2. Exact POSCAR-to-`atomgen_7` self-consistency verification across all 16,596 rows,
-   zero-drift verification between `raw` and `fixed_refined` lattices, and full
-   7-archive `validate_atomgen_7file_dir` packaging validation.
-3. Static AST + live poisoned-record (`StrictInputOnlyRecord`) inference purity audit
-   across all Phase G2 modules (`v1`, `v2`, `v3`) and repository prose hygiene check.
-4. Cryptographic SHA-256 verification against all 17 frozen `v1.0.2` entries in
+Runs across CPU workers:
+1. `pymatgen` `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)` evaluation on the
+   six 2,766-structure OOF prediction files (`rep_folds` and `group_folds` across
+   `{raw, fixed_refined, gated_refined}`), reporting pooled and per-fold metrics.
+2. POSCAR-to-scalar consistency checks, in-plane lattice drift checks between `raw`
+   and `fixed_refined`, and 7-archive packaging validation.
+3. Static AST and `StrictInputOnlyRecord` runtime checks.
+4. SHA-256 verification of the 17 frozen `v1.0.2` files listed in
    `notes/verifier/frozen_code_and_bundle_sha256.json`.
-5. Independent cross-check of the Fold-0 5-way generator contribution ablation
+5. Cross-check of the Fold-0 5-way generator ablation summary
    (`src/generative/model/outputs/g2_ablation_fold0.json`).
 """
 
@@ -65,7 +62,7 @@ def _eval_one_job(task: Tuple[str, str, str, str]) -> Tuple[str, str, Dict[str, 
     p = REPO_ROOT / rel_path
     oof = evaluate_oof_across_folds(predictions=p, fold_scheme=scheme, backend=backend)
 
-    # Extract top-15 err_a outliers and all unmatched records before dropping bulky per_record
+    # Extract top-15 err_a outliers and unmatched records before dropping per_record
     recs = oof.pop("per_record")
     top15_err_a = [
         {
@@ -96,7 +93,7 @@ def _eval_one_job(task: Tuple[str, str, str, str]) -> Tuple[str, str, Dict[str, 
         if not r["matched"]
     ]
 
-    # Check row-by-row atomgen_7 vs parsed POSCAR consistency across all 2,766 lines
+    # Row-by-row atomgen_7 vs parsed POSCAR consistency check
     max_self_diff = {k: 0.0 for k in LATTICE_KEYS}
     stem_mismatch_count = 0
     rows_by_id: Dict[str, Dict[str, Any]] = {}
@@ -120,7 +117,6 @@ def _eval_one_job(task: Tuple[str, str, str, str]) -> Tuple[str, str, Dict[str, 
                 if d > max_self_diff[k]:
                     max_self_diff[k] = d
 
-    # Package into 7 official `.csv.zip` archives if fixed_refined
     packaging_check = None
     if policy == "fixed_refined":
         tmpdir = tempfile.mkdtemp(prefix=f"g2_7file_{scheme}_")

@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
-"""Phase G3 Exp D1: Controlled Fold-0 GPU Experiment for ColumnModeFlowV3 (n=556).
+"""Controlled Fold-0 GPU experiment for `ColumnModeFlowV3` (`n = 556`).
 
-Strictly controlled against Phase G2 Fold-0 baseline (`g2_rep_folds_fold0_preds.json`):
-  - Exact same `rep_folds` Fold-0 train (`n=2,210`) / val (`n=556`) split;
-  - Exact same `dev_train_aligned_phi_v2.pkl` training targets (`n_flow_train=2,167`);
-  - Exact same Factor-1 v3 Top-1 cells (`factor1_v3_10fold.pkl`) and v2 fixed-cell refiner
-    (strictly isolating the generator-only contribution before refiner/prototype integration).
-
-Evaluates on Fold 0 via official pymatgen StructureMatcher:
-  1. V3 RAW (1 column-bridged draw, steric_push=False) -- pure neural overlap & RMSD
-  2. V3 RAW (1 column-bridged draw, steric_push=True)  -- direct apples-to-apples vs G2 RAW
-  3. V3 + FIXED-CELL REFINED (K=6 draws: 5 column-bridged + 1 exploration, v2 refiner)
-  4. Per-draw 6-sample diagnostics on key G2 failure cases (AgCl2, Ag2Se2, Al2O2, Au2Br6)
+Benchmarks `ColumnModeFlowV3` on the same `rep_folds` Fold-0 split (`train = 2,210`,
+`val = 556`), Factor-1 v3 Top-1 cells, and v2 fixed-cell refiner to isolate the generator delta:
+  1. V3 RAW (1 column-bridged draw, steric_push=False)
+  2. V3 RAW (1 column-bridged draw, steric_push=True)
+  3. V3 + fixed-cell v2 refinement (K=6 draws: 5 column-bridged + 1 exploration)
+  4. Per-draw 6-sample diagnostics on selected crystals
 """
 
 from __future__ import annotations
@@ -415,7 +410,7 @@ def main() -> None:
             )
             batch_meta_k.append((r_idx, k))
 
-    # Sample WITHOUT steric push first so we measure true neural overlap directly!
+    # Sample without steric push first to measure unpushed neural overlap directly.
     samples_nopush = model.sample_many_batched(
         batch_items_k, n_steps=args.n_ode_steps, batch_size=128, seed=args.seed, use_ema=True, steric_push=False
     )
@@ -512,7 +507,7 @@ def main() -> None:
                 dz_k = np.round(dr[k]["dz_nopush"], 2).tolist()
                 print(f"    draw {k}: uv={uv_k} | dz={dz_k}", flush=True)
 
-    # Save full draws + predictions so refiner_v3 can benchmark on exact same V3 draws!
+    # Save draws and predictions so refiner_v3 can benchmark on identical draws.
     per_record_out = {}
     for rid in val_ids:
         per_record_out[rid] = {

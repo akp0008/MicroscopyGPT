@@ -16,8 +16,6 @@ This report records the independent verification of the Phase G2 full-3D conditi
 | **Zero In-Plane Lattice Drift (`RAW` vs. `FIXED-CELL REFINED`)** | Exact paired comparison across all `2,766` `rep_folds` and `2,766` `group_folds` predictions | **PASS** (`max_abs_diff == 0.0` on `a, b, alpha, beta, gamma` across all `5,532` pairs) |
 | **POSCAR-to-Scalar Self-Consistency & 7-Archive Packaging** | `Poscar.from_string` verification across all `16,596` rows + `validate_atomgen_7file_dir` on 7-archive `.csv.zip` bundles (`id,prediction` header) | **PASS** (`16,596 / 16,596` parseable; `max_diff`: `a=0.0`, `b=6.46e-6`, `c=0.0`, `alpha=0.0`, `beta=0.0`, `gamma=9.50e-5`; `valid = True`) |
 
----
-
 ## 2. Controlled Refinement Policy Comparison (`N = 2,766` OOF on Both Split Schemes)
 
 Three controlled policies were evaluated independently across all `2,766` crystals of `rep_folds` and all `2,766` crystals of formula-disjoint `group_folds`:
@@ -37,8 +35,6 @@ Three controlled policies were evaluated independently across all `2,766` crysta
 *\*Note: Penalized `rms_dist` (`unmatched = 1.0` across all `2,766` crystals) is an internal full-dataset diagnostic and not an official `rebuild.py` leaderboard column.*
 
 **Out-of-Fold Policy Decision**: `FIXED-CELL REFINED` reduces covalent overlaps by **`51x–72x`** (`51.5% -> 1.01%` on `rep_folds`; `51.7% -> 0.72%` on `group_folds`), lowers official matched `rms_dist` by **`-17.9%`** (`0.2296 -> 0.1885`) and **`-17.1%`** (`0.2328 -> 0.1931`), increases sub-`0.25 Å` Cartesian coordinate matches by **`3.4x`** (`7.6% -> 26.1%`), and preserves zero lattice drift (`0.009801 Å` on `rep_folds`, `0.008576 Å` on `group_folds`), whereas `GATED-SWITCH` degrades `a` MAE on both schemes (`+0.000072 Å` on `rep_folds`, `+0.000404 Å` and `-2` matches on `group_folds`). **`FIXED-CELL REFINED` is therefore verified as the optimal frozen inference policy.**
-
----
 
 ## 3. Per-Fold Stability (`fold_0 .. fold_4`) for `FIXED-CELL REFINED`
 
@@ -65,8 +61,6 @@ Three controlled policies were evaluated independently across all `2,766` crysta
 | `fold_4` | `553` | `96.75%` (`535`) | `0.1969` | `0.7790` | `0.2231` | `0.00776` | `90.96%` | `0.0190` / `0.5679` | `0.349°` | `99.10%` | `98.73%` |
 | **Fold Mean ± Std** | — | **`95.81% ± 0.54%`** | **`0.1931 ± 0.0027`** | **`0.7650 ± 0.0100`** | `0.2270 ± 0.0044` | **`0.00853 ± 0.00289`** | `90.53% ± 0.74%` | — | — | **`99.34% ± 0.40%`** | **`99.28% ± 0.34%`** |
 | **Pooled OOF** | **`2,766`** | **`95.81%` (`2,650`)** | **`0.1931`** | **`0.7650`** | **`0.2269`** | **`0.008576` (`0.0086`)** | **`90.53%`** | **`0.0196` / `0.5725`** | **`0.4729°`** | **`99.35%`** | **`99.28%`** |
-
----
 
 ## 4. Complete 6-Parameter Lattice Quantiles, Error Budget, and Unmatched Diagnostics
 
@@ -99,8 +93,6 @@ Three controlled policies were evaluated independently across all `2,766` crysta
 - **By Multiplicity**: `Z_mult = 1` (`N = 1,383`): **`99.35%` match**, `0.1500` `rms_dist`, **`0.00286 Å` `a` MAE**; `Z_mult = 2` (`N = 1,348`): **`94.29%` match**, `0.2295` `rms_dist`, `0.01416 Å` `a` MAE (`98.89%` exact $Z_{\text{mult}}$); `Z_mult = 4` (`N = 35`): **`100.00%` (`35 / 35`) exact $Z_{\text{mult}}$** (`25.71%` primitive-preserved `StructureMatcher` match, up from `0.00%` in Phase G1, with `a` MAE cut `23x` from `2.701 Å -> 0.116 Å`).
 - **By Symmetry Regime**: Hexagonal (`N = 1,569`): **`98.34%` match**, `0.1616` `rms_dist`, **`0.00338 Å` `a` MAE**; Orthogonal (`N = 1,151`): `93.57%` match, `0.2244` `rms_dist`, `0.01497 Å` `a` MAE; Oblique (`N = 46`): `73.91%` match, `0.2741` `rms_dist`, `0.09935 Å` `a` MAE.
 - **By Chemical Complexity**: Binary (`N = 1,768`): `95.87%` match, `0.1526` `rms_dist`, **`0.00749 Å` `a` MAE**; Ternary (`N = 885`): `95.93%` match, `0.2439` `rms_dist`, **`0.01272 Å` `a` MAE** (down **8x** from `0.1031 Å` in G1); Quaternary+ (`N = 103`): **`98.06%` match**, `0.3324` `rms_dist`, **`0.00282 Å` `a` MAE** (`100.0%` exact $Z_{\text{mult}}$).
-
----
 
 ## 5. Independent Cross-Check of 5-Way Fold-0 Generator Contribution Ablation (`N = 556`)
 

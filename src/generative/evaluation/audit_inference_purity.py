@@ -1,12 +1,10 @@
-"""Static AST and live runtime reference-free inference purity auditor.
+"""Static AST and runtime input-isolation check for the 3D crystal generation pipeline.
 
-Proves via both static code inspection and poisoned-attribute runtime execution
-that every inference stage of the 3D crystal generation pipeline operates
-strictly from `(image_uint8, composition)` without reading any reference
-crystal structure, lattice parameter, unit-cell atom count, fractional
-coordinate, test-split target, or `v1.0.2` scalar-`a` model bundle, and that
-all 7 `AtomGen` outputs (`stem` POSCAR + `stem_{a,b,c,alpha,beta,gamma}`) are
-extracted self-consistently from the generated 3D structure.
+Checks via static AST inspection and guarded-record runtime execution that
+inference functions read only `(image_uint8, composition)` without accessing
+reference crystal coordinates, lattice parameters, test-split targets, or scalar
+model bundles, and that all seven submission archives are consistent with the
+generated POSCAR structures.
 """
 
 from __future__ import annotations
@@ -56,7 +54,7 @@ BANNED_BUNDLE_AND_COMPETITOR_STRINGS: Tuple[str, ...] = (
     "contributions/microscopygpt",
 )
 
-# Function/method names that belong strictly to training-target encoding or offline evaluation
+# Function prefixes used only for training-target encoding or offline evaluation
 TRAINING_OR_EVAL_ONLY_FUNC_PREFIXES: Tuple[str, ...] = (
     "fit",
     "encode_train_record",
@@ -90,11 +88,11 @@ FORBIDDEN_RECORD_TARGET_ATTRS: Set[str] = {
 
 
 class StrictInputOnlyRecord:
-    """Guard wrapper exposing ONLY `(id, composition, image_array, question)`.
+    """Input wrapper exposing only `(id, composition, image_array, question)`.
 
-    Any attempt by an inference function to read `.a`, `.b`, `.c`, `.alpha`,
-    `.beta`, `.gamma`, `.elements`, `.frac_coords`, `.num_atoms`, `.z_mult`,
-    `.caption`, `.answer`, or any other attribute raises `PermissionError`.
+    Accessing any target attribute (`.a`, `.b`, `.c`, `.alpha`, `.beta`, `.gamma`,
+    `.elements`, `.frac_coords`, `.num_atoms`, `.z_mult`, `.caption`, `.answer`)
+    raises `PermissionError`.
     """
 
     __slots__ = ("_id", "_composition", "_image_array", "_question")
@@ -150,7 +148,7 @@ def _is_training_or_eval_function(func_name: str, file_rel: str) -> bool:
 
 
 def run_static_ast_purity_audit() -> Dict[str, Any]:
-    """Audit all generative Python modules and Markdown notes for purity, policy, and prose hygiene."""
+    """Scan generative Python modules and Markdown notes for banned imports, target reads, and prose markers."""
     py_files = sorted(
         glob.glob(str(REPO_ROOT / "src" / "generative" / "**" / "*.py"), recursive=True)
         + glob.glob(str(REPO_ROOT / "scripts" / "generative" / "**" / "*.py"), recursive=True)
@@ -169,7 +167,7 @@ def run_static_ast_purity_audit() -> Dict[str, Any]:
         src = Path(pf).read_text(encoding="utf-8")
         tree = ast.parse(src, filename=rel)
 
-        # 1. Foundation model import check across all generative files
+        # 1. Disallowed external foundation-model imports
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
@@ -185,7 +183,7 @@ def run_static_ast_purity_audit() -> Dict[str, Any]:
                         {"file": rel, "line": node.lineno, "import": node.module}
                     )
 
-        # 2. Bundle / competitor / test-target string checks on non-auditor modules
+        # 2. Disallowed bundle, competitor-path, or test-target string literals
         if not rel.startswith("src/generative/evaluation/"):
             for bs in BANNED_BUNDLE_AND_COMPETITOR_STRINGS:
                 if bs in src:
@@ -198,12 +196,11 @@ def run_static_ast_purity_audit() -> Dict[str, Any]:
                 if '["test"]' in stripped or "['test']" in stripped:
                     test_target_violations.append({"file": rel, "line": lineno, "code": stripped})
 
-        # 3. Walk inference-path functions to verify zero TrainRecord target attribute reads
+        # 3. Inference-path AST check for TrainRecord target attribute reads
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 if _is_training_or_eval_function(node.name, rel):
                     continue
-                # Check if function explicitly accepts a TrainRecord parameter
                 arg_names = {a.arg for a in node.args.args}
                 has_record_arg = any(a in ("rec", "record", "val_records", "records") for a in arg_names)
                 for sub in ast.walk(node):
@@ -232,7 +229,7 @@ def run_static_ast_purity_audit() -> Dict[str, Any]:
                                 }
                             )
 
-    # 4. Repository prose hygiene scan (internal swarm handles or board sequence numbers)
+    # 4. Scan for internal agent handles or board sequence markers
     handle_pat = re.compile(r"@(?:verifier|learning|solver|geometry|crystallography|coordinator|monitor)\b")
     board_pat = re.compile(r"(?<!PR )(?<!PR `#)(?<!pull request `)#\b(?:79|8[0-9]|9[0-9]|1[0-2][0-9])\b")
     prose_hygiene_hits: List[Dict[str, Any]] = []
@@ -271,7 +268,7 @@ def _make_synthetic_stem_image(
     px_size_A: float = 0.05,
     size: int = 256,
 ) -> np.ndarray:
-    """Synthesize a clean periodic 256x256 uint8 HAADF-like test image with zero dataset contact."""
+    """Generate a synthetic periodic 256x256 uint8 HAADF-like test image."""
     yy, xx = np.meshgrid(
         np.arange(size, dtype=np.float64) * px_size_A,
         np.arange(size, dtype=np.float64) * px_size_A,
@@ -302,7 +299,7 @@ def _make_synthetic_stem_image(
 
 
 def run_live_runtime_purity_audit() -> Dict[str, Any]:
-    """Execute every live inference stage on `StrictInputOnlyRecord` synthetic inputs."""
+    """Run inference stages on `StrictInputOnlyRecord` synthetic inputs."""
     from src.generative.conditioning import (
         compute_cell_conditioning_field,
         extract_generative_conditioning,
@@ -341,7 +338,7 @@ def run_live_runtime_purity_audit() -> Dict[str, Any]:
     stage_results: Dict[str, Any] = {}
     exported_records: Dict[str, Dict[str, Any]] = {}
 
-    # Guard dummy Factor-1 wrapper exercising live conditioning + crystallographic priors + pipeline
+    # Lightweight cell-proposal adapter for synthetic runtime checks
     class _LiveReferenceFreeFactor1Adapter:
         def propose_top_k(
             self,
@@ -403,7 +400,7 @@ def run_live_runtime_purity_audit() -> Dict[str, Any]:
         guard_rec = StrictInputOnlyRecord(record_id=rid, composition=comp, image_array=img_u8)
         strict_records.append(guard_rec)
 
-        # Verify forbidden target attributes actively raise PermissionError
+        # Confirm target attribute access raises PermissionError
         blocked_ok = False
         try:
             _ = guard_rec.frac_coords
@@ -411,7 +408,7 @@ def run_live_runtime_purity_audit() -> Dict[str, Any]:
             blocked_ok = True
         assert blocked_ok, "StrictInputOnlyRecord failed to trap .frac_coords!"
 
-        # Stage 1 & 2: Live hypothesis generation & periodic torus Phi_cell conditioning
+        # Stages 1-2: 2D lattice hypotheses and periodic cell conditioning field
         hyps, _p2, scorer = propose_2d_lattice_hypotheses(guard_rec.image_array, guard_rec.composition)
         ext = extract_generative_conditioning(guard_rec.image_array, guard_rec.composition, top_k_fields=2)
         hyp_dicts = [
@@ -457,7 +454,7 @@ def run_live_runtime_purity_audit() -> Dict[str, Any]:
             peak_dicts = []
             r2_val = 0.0
 
-        # Stage 3: Live crystallographic Z_mult compatibility, sublayer priors & heteropolar bonds
+        # Stage 3: Z_mult compatibility, sublayer priors, and bond priors
         h0_a = hyp_dicts[0]["a"] if hyp_dicts else 3.5
         h0_b = hyp_dicts[0]["b"] if hyp_dicts else 3.5
         h0_g = hyp_dicts[0]["gamma_deg"] if hyp_dicts else 120.0
@@ -471,13 +468,13 @@ def run_live_runtime_purity_audit() -> Dict[str, Any]:
         assert sp_priors["atom_chem_features"].shape[0] == len(sp_list)
         assert bond_priors["ideal_distance_A"].shape == (len(sp_list), len(sp_list))
 
-        # Stage 4: Live per-hypothesis 4-quadrant VarPro forward-STEM scoring & v3 static row extraction
+        # Stage 4: Four-quadrant variable-projection STEM scoring and static features
         vp_out = score_hypotheses_varpro(guard_rec.image_array, hyp_dicts[:4], max_cols=6)
         assert len(vp_out["hyp_features"]) == len(hyp_dicts[:4])
         live_static_row = extract_live_static_row(guard_rec.image_array, guard_rec.composition)
         assert isinstance(live_static_row, dict) and len(live_static_row) > 50
 
-        # Live reference-free geometric peak-heuristic structure check
+        # Peak-heuristic 3D structure check
         ph_res = generate_peak_heuristic_structure(
             guard_rec.image_array,
             guard_rec.composition,
@@ -500,7 +497,7 @@ def run_live_runtime_purity_audit() -> Dict[str, Any]:
 
     stage_results["stages_1_to_4_conditioning_cryst_varpro"] = "PASSED"
 
-    # Stage 5 & 6: Live end-to-end flow sampling + forward-STEM & 3D chemical refinement on StrictInputOnlyRecord
+    # Stages 5-6: Flow sampling and coordinate refinement on guarded input records
     flow_net = NumpyCondCrystalFlow(cfg=NumpyFlowConfig(d_model=32, n_layers=1, d_ff=64), seed=7)
     f1_adapter = _LiveReferenceFreeFactor1Adapter()
     pipe_cfg = G1PipelineConfig(
@@ -525,7 +522,7 @@ def run_live_runtime_purity_audit() -> Dict[str, Any]:
     )
     assert set(batch_out.keys()) == {r.id for r in strict_records}
 
-    # Also test Phase G2 generate_and_refine_v2 on StrictInputOnlyRecord (with dummy sample_many_batched adapter)
+    # Verify batched flow and refinement pipeline on guarded input records
     class _DummyBatchedFlowV2:
         def sample_many_batched(self, items: Sequence[Dict[str, Any]], **kwargs: Any) -> List[Tuple[np.ndarray, np.ndarray]]:
             out_s = []
@@ -574,7 +571,7 @@ def run_live_runtime_purity_audit() -> Dict[str, Any]:
     assert set(batch_v2_out.keys()) == {r.id for r in strict_records}
     stage_results["stages_5_to_6_flow_and_stem_refinement_on_poisoned_records"] = "PASSED (v1 + v2)"
 
-    # Also test canonicalize=True & canonicalize=False directly on generated coordinates + 7-archive export
+    # Verify POSCAR parsing, canonicalization, and scalar extraction
     for rec in strict_records:
         out7 = batch_out[rec.id]["refined_7"]
         parsed, err = parse_poscar_strict(out7["stem"], crystal_id=rec.id)
@@ -582,7 +579,6 @@ def run_live_runtime_purity_audit() -> Dict[str, Any]:
         exp_red, _, _ = canonical_reduced_formula(expand_species_for_zmult(rec.composition, 1))
         assert parsed.reduced_formula == exp_red
 
-        # Test gauge canonicalization (`canonicalize=True`) requires zero reference structure
         cc_canon = from_generative_outputs(
             composition=rec.composition,
             z_mult=parsed.z_mult,
@@ -604,7 +600,7 @@ def run_live_runtime_purity_audit() -> Dict[str, Any]:
             assert abs(parsed_c.lattice_dict[k] - float(out7_canon[f"stem_{k}"])) <= 1e-3
         exported_records[rec.id] = out7
 
-    # Stage 7: Package into 7 official `.csv.zip` archives and validate schema & self-consistency
+    # Stage 7: Package into 7 `.csv.zip` archives and check consistency
     tmpdir = tempfile.mkdtemp(prefix="purity_7file_")
     try:
         file_specs = [

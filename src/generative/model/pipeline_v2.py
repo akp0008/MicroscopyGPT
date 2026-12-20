@@ -1,12 +1,12 @@
-"""Phase G2 end-to-end pipeline: Factor-1 v3 + CondCrystalFlow v2 + Controlled Refinement Policies.
+"""End-to-end v2 pipeline: Factor-1 v3, CondCrystalFlowV2, and refinement policies.
 
-Evaluates three controlled refinement policies in one unified pass:
-  1. ``raw_7``: Single flow draw in Factor-1 Top-1 mode-clustered ``(a, b, gamma, Z_mult)`` cell, unrefined.
-  2. ``fixed_refined_7``: ``K`` flow draws strictly inside Top-1 cell (``refine_lattice=False``),
-     screened and 3D-refined by forward-STEM + steric/coordination energy (zero cell switching).
-  3. ``gated_refined_7``: Identical to ``fixed_refined_7`` except on high-entropy top-view crystals
-     (``not is_low``, ``not is_edge_on``, ``prob_cell_top1 < 0.65``) where rank-2 shares the exact
-     same ``Z_mult``; allows strongly prior-regularized (``prior_weight=8.0``) forward-STEM switching.
+Evaluates three refinement policies in one pass:
+  1. ``raw_7``: Single unrefined flow draw in the Factor-1 Top-1 ``(a, b, gamma, Z_mult)`` cell.
+  2. ``fixed_refined_7``: ``K`` flow draws in the Top-1 cell (``refine_lattice=False``),
+     screened and refined in 3D by forward-STEM and steric/coordination energy.
+  3. ``gated_refined_7``: Same as ``fixed_refined_7`` except on uncertain top-view crystals
+     (``not is_low``, ``not is_edge_on``, ``prob_cell_top1 < 0.65``) where rank-2 shares
+     ``Z_mult``; allows prior-regularized (``prior_weight=8.0``) forward-STEM cell switching.
 """
 
 from __future__ import annotations
@@ -218,7 +218,7 @@ def _worker_refine_v2(task: Tuple[Any, ...]) -> Dict[str, Any]:
     )
     orient_mode = "auto" if raw_first.metadata.get("is_fallback", False) else "fixed"
 
-    # Policy B: FIXED-CELL REFINED (strictly rank-0 cell draws -> zero cell-switching & zero lattice drift!)
+    # Policy B: fixed-cell refinement using rank-0 cell draws only (no cell switching or lattice drift).
     fix_cand, fix_score, fix_acc = _refine_candidate_subset(
         img_uint8, rank0_cands, top_m_refine=top_m_refine, prior_weight=0.0, cfg=cfg, orient_mode=orient_mode
     )

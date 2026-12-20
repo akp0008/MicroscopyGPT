@@ -1,10 +1,8 @@
 # 3D C2DB Slab Statistics and Canonical Generative Representation (`dev_train`, $n = 2,766$)
 
-## 1. Scope and Split-History Protocol
+## 1. Scope and Data Partition
 
-All statistics, archetype classifications, and precomputed target tensors in `src/generative/crystal_repr/` are computed exclusively on `dev_train_ids` ($n = 2,766$ from `data/splits/splits_v1.json`). Zero records from `audit_ids` ($n = 389$) and zero records from the official `test` split ($n = 352$) were read or accessed. Per the repository split-history protocol, both `audit_ids` and `test` were previously evaluated once for scalar lattice-$a$ prediction in `v1.0.2`, so neither split is treated as untouched in subsequent reporting, and `test` targets remain strictly off-limits during generative model development. All frozen `v1.0.2` files remain unmodified.
-
----
+All statistics, archetype classifications, and precomputed target tensors in `src/generative/crystal_repr/` are computed on the `dev_train_ids` partition ($n = 2,766$ from `data/splits/splits_v1.json`). Neither `audit_ids` ($n = 389$) nor the `test` split ($n = 352$) is accessed during target-tensor construction or diagnostic reporting.
 
 ## 2. Empirical 3D Structure Laws on `dev_train` ($n = 2,766$)
 
@@ -23,8 +21,8 @@ Across all $2,766$ `dev_train` records, the supplied prompt formula is already i
 
 ### 2.2 Lattice Angles ($\alpha, \beta, \gamma$)
 
-- **Exact out-of-plane orthogonality**: $\alpha = 90.0^\circ$ and $\beta = 90.0^\circ$ hold on **$2,766 / 2,766$ ($100.00\%$)** of `dev_train` records. Consequently, the $\mathbf{c}$ lattice vector is strictly parallel to the Cartesian $z$-axis ($\mathbf{c} = [0, 0, c]$) and orthogonal to the in-plane basis $(\mathbf{a}, \mathbf{b})$.
-- **Integer-valued $\gamma$ in released captions**: $\gamma$ is an exact integer on $2,766 / 2,766$ training captions due to integer truncation during AtomGPT dataset export (`90°`: $1,150$; `120°`: $1,007$; `119°`: $541$ from `int(119.9999...)`; `60°`: $18$; `118°`: $13$; `116°`: $13$; other oblique angles `59°–117°`: $24$).
+- **Out-of-plane orthogonality**: $\alpha = 90.0^\circ$ and $\beta = 90.0^\circ$ hold on $2,766 / 2,766$ ($100.00\%$) of `dev_train` records. Consequently, the $\mathbf{c}$ lattice vector is parallel to the Cartesian $z$-axis ($\mathbf{c} = [0, 0, c]$) and orthogonal to the in-plane basis $(\mathbf{a}, \mathbf{b})$.
+- **Integer-valued $\gamma$ in released captions**: $\gamma$ is integer-valued on $2,766 / 2,766$ training captions due to integer truncation during AtomGPT dataset export (`90°`: $1,150$; `120°`: $1,007$; `119°`: $541$ from `int(119.9999...)`; `60°`: $18$; `118°`: $13$; `116°`: $13$; other oblique angles `59°–117°`: $24$).
 
 ### 2.3 Vacuum-Padding Law and Vertical Slab Centering
 
@@ -34,8 +32,8 @@ Unwrapping the vertical fractional coordinates $w_i \in [0, 1)$ across the large
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Out-of-plane length $c$ ($\text{\AA}$) | $15.000$ | $16.593$ | $18.100$ | $18.655$ | $19.660$ | $22.250$ | $28.160$ |
 | Physical slab thickness $h_{\text{slab}} = \max z - \min z$ ($\text{\AA}$) | $0.000$ | $1.215$ | $3.031$ | $3.638$ | $5.158$ | $7.467$ | $13.292$ |
-| Vacuum padding $v_{\text{vac}} = c - h_{\text{slab}}$ ($\text{\AA}$) | $11.505$ | $13.821$ | $14.818$ | **$15.000$** | $15.215$ | $16.166$ | $19.260$ |
-| Unwrapped mean vertical center $\bar{w}$ | $0.4533$ | $0.5000$ | $0.5000$ | **$0.5000$** | $0.5000$ | $0.5002$ | $0.8111$ |
+| Vacuum padding $v_{\text{vac}} = c - h_{\text{slab}}$ ($\text{\AA}$) | $11.505$ | $13.821$ | $14.818$ | $15.000$ | $15.215$ | $16.166$ | $19.260$ |
+| Unwrapped mean vertical center $\bar{w}$ | $0.4533$ | $0.5000$ | $0.5000$ | $0.5000$ | $0.5000$ | $0.5002$ | $0.8111$ |
 | Minimum 3D interatomic distance $d_{\min}$ ($\text{\AA}$) | $0.961$ | $1.389$ | $1.976$ | $2.407$ | $2.625$ | $2.845$ | $3.860$ |
 
 - **Decoupled $c$-axis parameterization**: C2DB slabs are constructed with $7.5\text{ \AA}$ vacuum on each side ($v_{\text{vac}} \approx 15.00\text{ \AA}$, mean $15.004 \pm 0.691\text{ \AA}$). The zero-parameter physical relation $\hat{c} = h_{\text{slab}}(\{\Delta z_i\}) + 15.00\text{ \AA}$ achieves $0.4225\text{ \AA}$ MAE and $0.1987\text{ \AA}$ median AE on `dev_train`; predicting the zero-mean residual $\delta v_{\text{vac}} = c - h_{\text{slab}} - 15.00\text{ \AA}$ allows the generative model to capture post-relaxation cell thickness adjustments while keeping physical buckling $\Delta z_i = (w_i - \bar{w}) c$ independent of vacuum height.
@@ -55,14 +53,12 @@ Unwrapping the vertical fractional coordinates $w_i \in [0, 1)$ across the large
 | Flat 1-layer planar sheet ($h_{\text{slab}} < 0.15\text{ \AA}$) | $98$ | $3.54\%$ | `h-BN` / planar honeycomb & flat square sheets |
 | Hexagonal buckled bilayer ($2$ sublayers) | $26$ | $0.94\%$ | Silicene / germanene / Group-III--V buckled honeycombs |
 
----
-
-## 3. Canonical Codec and Alignment API (`src/generative/crystal_repr/canonical_crystal.py`)
+## 3. Canonical Representation and Alignment API (`src/generative/crystal_repr/canonical_crystal.py`)
 
 1. **Reversible `CanonicalCrystal` & JARVIS `Poscar` Serialization**:
    - `encode_train_record(record)` / `from_raw_structure(...)` maps any 3D slab into `CanonicalCrystal(composition, z_mult, a, b, c, gamma, species, u, v, delta_z_A, alpha=90.0, beta=90.0, w_center)`.
    - `from_generative_outputs(composition, z_mult, a, b, gamma, u, v, delta_z_A, c=None, vac_residual_A=0.0)` constructs a self-consistent 3D crystal directly from neural generator outputs and exposes `to_poscar_string()`, `to_csv_poscar_string()` (`\n`-escaped single-line string matching `jarvis_leaderboard/rebuild.py`), and `to_atomgen_7_outputs()` (`stem`, `stem_a`, `stem_b`, `stem_c`, `stem_alpha`, `stem_beta`, `stem_gamma`).
-   - Verified across all $2,766$ `dev_train` structures through `jarvis.io.vasp.inputs.Poscar.from_string`: $2,766 / 2,766$ parse cleanly with maximum lattice length round-trip discrepancy $6.0 \times 10^{-6}\text{ \AA}$, maximum angle discrepancy $1.0 \times 10^{-4\,\circ}$, and maximum 3D coordinate round-trip RMSD $3.68 \times 10^{-6}\text{ \AA}$.
+   - Verified across all $2,766$ `dev_train` structures through `jarvis.io.vasp.inputs.Poscar.from_string`: $2,766 / 2,766$ parse with maximum lattice length round-trip discrepancy $6.0 \times 10^{-6}\text{ \AA}$, maximum angle discrepancy $1.0 \times 10^{-4\,\circ}$, and maximum 3D coordinate round-trip RMSD $3.68 \times 10^{-6}\text{ \AA}$.
 2. **2D Origin-Gauge and $z$-Polarity Canonicalization (`canonicalize_slab_coordinates`)**:
    - `origin_mode="haadf_peak"` anchors $(u, v) = (0, 0)$ at the atomic column maximizing Gaussian-broadened ($\sigma = 0.40\text{ \AA}$) projected $Z^{1.7}$ intensity, aligning the coordinate target frame with the peak-anchored $32 \times 32$ fractional STEM conditioning tensor $\Phi_{\text{cell}}(0, 0)$.
    - `fix_z_polarity=True` resolves the top-down STEM $z \mapsto -z$ mirror ambiguity deterministically (enforcing $\sum_i Z_i \Delta z_i > 0$ on polar/Janus slabs and $\Delta z > 0$ on the leading off-plane canonical atom slot for centrosymmetric slabs), preventing $+\Delta z / -\Delta z$ target cancellation during conditional flow-matching training.

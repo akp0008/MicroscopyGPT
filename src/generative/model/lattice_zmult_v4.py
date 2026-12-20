@@ -1,31 +1,16 @@
-"""Factor-1 v4: Phase G3 Dual-View + V3 Fourier/Sublattice Observables + Expected-L1 Decoding.
+"""Factor-1 v4: Dual-view hypothesis scorer with v3 Fourier/sublattice observables and Expected-L1 decoding.
 
-Built on research branch `gen-atomgen-v3` without modifying frozen `v1.0.2` or `v2` modules.
-All features are strictly reference-free and live-computable from `(img_uint8, composition)`.
-
-Key Phase G3 scientific upgrades over Factor-1 v3:
-  1. Integrates all 39 per-hypothesis physical observables from `cell_field_v3.py`
-     (Hauptman-Karle 3-phase invariants `cos/sin Phi_3`, axial-vs-off-axis glide extinctions,
-     Cartesian peak Hessian curvature anisotropy, secondary-to-primary sublattice ratio
-     `I_2/I_1` vs `(Z_2/Z_1)^1.7`, full-torus `(0.5, 0.5)` C-centering correlation, odd-`(h+k)`
-     Bragg power fraction, primary+residual column counts) aligned 1-to-1 prior to deduplication.
-  2. Explicit competing-cell pairwise contrast features (24 dims):
-       - Exact `a <-> b` rectangular swap-partner differences on 10 antisymmetric `u <-> v`
-         observables (`v3_obs[i] - v3_obs[swap_partner]`);
-       - Exact `sqrt(2)` centered-vs-primitive partner differences on 6 sublattice/C-centering
-         observables (`v3_obs[i] - v3_obs[sq2_partner]`);
-       - Within-image centered `v3_repeat_r2`, `v3_wyckoff_inv_sym`, `v3_c_center_corr`, and
-         `v3_sublat_i2_z2_diff`.
-     Fed into BOTH Full-View and Rule-Free Stage-1 models so Rule-Free resolves rectangular
-     swaps and `sqrt(2)` ambiguities completely independently of `cryst_rule_pred_a`.
-  3. Stage-2 Competitive Reranker enriched with 16 direct V3 physical invariants + explicit
-     swap-partner and `sqrt(2)`-partner Stage-1 probability margins (`p_full`, `p_rf`), plus
-     V3 sublattice counts fed into the Focal `Z_mult` ensemble.
-  4. Dedicated fold-strict physics scaling (`SpecialRegimePhysicsModel`) for out-of-plane
-     monoclinic `1:1:1` TM-chalcohalide (`M4X4Y4`) edge-on 1D stripes alongside blank frames.
-  5. Full-distribution mode-clustered Expected-L1 posterior cell decoding (`decode_mode="expected_l1"`)
-     operating over ALL deduplicated hypotheses (avoiding top-k truncation distortion) alongside
-     standard MAP decoding for strictly controlled OOF ablation.
+Extends Factor-1 v3 with:
+  1. 39 per-hypothesis observables from `cell_field_v3.py` (Hauptman-Karle 3-phase invariants,
+     axial-vs-off-axis glide extinctions, peak Hessian curvature anisotropy, secondary-to-primary
+     sublattice contrast `I_2/I_1` vs `(Z_2/Z_1)^1.7`, `(0.5, 0.5)` C-centering correlation,
+     odd-`(h+k)` power fraction, and primary+residual column counts).
+  2. Competing-cell pairwise contrast features (24 dims) across rectangular `a <-> b` swaps,
+     `sqrt(2)` centered-vs-primitive partners, and within-image centered invariants.
+  3. Stage-2 reranker with v3 invariants and competing-partner Stage-1 probability margins.
+  4. Linear covalent-radii scaling (`SpecialRegimePhysicsModel`) for edge-on `M4X4Y4` stripes.
+  5. Mode-clustered Expected-L1 posterior cell decoding over the full deduplicated hypothesis
+     distribution alongside MAP decoding.
 """
 
 from __future__ import annotations
@@ -153,7 +138,7 @@ _ZMULT_V3_IDXS: Tuple[int, ...] = tuple(
 
 
 def extract_live_factor1_v4_bundle(img_uint8: np.ndarray, composition: str) -> Dict[str, Any]:
-    """Pure reference-free live feature extraction for Factor-1 v4 from `(img_uint8, composition)`."""
+    """Extract live Factor-1 v4 features from `(img_uint8, composition)`."""
     base = extract_live_factor1_bundle(img_uint8, composition)
     hyps = base["cond"]["hypotheses"]
     v3_res = extract_image_hypotheses_v3_observables(

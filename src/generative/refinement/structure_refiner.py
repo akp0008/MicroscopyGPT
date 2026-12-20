@@ -34,8 +34,7 @@ dictionaries, optionally paired with image-space 2D lattice basis vectors
    slab thickness and verifies final likelihood with the exact discrete
    ``STEMConv`` buffered-splat forward model.
 
-Strictly read-only w.r.t. frozen ``v1.0.2`` modules under ``src/solver/`` and
-``src/crystallography/``; zero test-data dependencies; pure NumPy/SciPy.
+Implemented in NumPy/SciPy.
 """
 
 from __future__ import annotations
@@ -51,7 +50,6 @@ from scipy.ndimage import gaussian_filter
 from scipy.optimize import minimize
 from scipy.special import erf
 
-# Read-only imports from frozen v1.0.2 physics tables & renderer
 from src.crystallography.motif_and_rules import _ANION_SET, _ELEMENT_Z_RCOV
 from src.solver.forward_model import (
     FastSTEMRenderer,
@@ -909,7 +907,7 @@ def _build_polarity_pair_matrices(
             # 1. Heteropolar bonding partner: cation-anion pairs with genuine polarity
             #    (includes strong anions, H/B/C/P metal hydrides/carbides/phosphides, and
             #     covalent bridges like O-H / P-S, while avoiding treating metalloid-metalloid
-            #     pairs like As-Sb with |dEN|=0.13 as ionic!)
+            #     pairs like As-Sb with |dEN|=0.13 as ionic)
             is_het = (
                 (is_an[i] != is_an[j])
                 and (
@@ -956,12 +954,12 @@ def initialize_buckling_if_clashing(
     rcovs: np.ndarray,
     cfg: Optional[RefinerConfig] = None,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Deterministically break ONLY exact flat ``|dz_i - dz_j| < 0.05 A`` saddle points.
+    """Deterministically break exact flat ``|dz_i - dz_j| < 0.05 A`` saddle points.
 
     Whenever two clashing atoms already have non-zero vertical separation
     ``|dz_i - dz_j| >= 0.05 A``, the analytical steric/bond gradient smoothly
     separates them without flipping their sublayer side. A small symmetry-breaking
-    kick is applied ONLY when a pair sits on the zero-gradient flat saddle
+    kick is applied only when a pair sits on a zero-gradient flat saddle
     (``|dz_i - dz_j| < 0.05 A`` and ``d_3d < 0.65 * (r_i + r_j)`` or co-columnar
     ``d_xy < 0.25 A`` with ``|dz_i - dz_j| < 0.15 A``).
     """
@@ -982,7 +980,7 @@ def initialize_buckling_if_clashing(
     d2_min = np.sqrt(np.min(d2_sq, axis=-1))
     rsum = rcovs[:, None] + rcovs[None, :]
 
-    # 1. Exact co-columnar flat clashes (d_xy < 0.25 A & |dz_ij| < 0.15 A -> true saddle!)
+    # 1. Exact co-columnar flat clashes (d_xy < 0.25 A & |dz_ij| < 0.15 A -> flat saddle)
     for i in range(n):
         for j in range(i + 1, n):
             dz_ij = float(dz[i] - dz[j])
@@ -1992,7 +1990,7 @@ def score_crystal_candidate(
         if did_change:
             cand_snap = cand.copy()
             cand_snap.uv = uv_snap
-            # Reuse winning orientation from raw_res for a single ultra-fast check!
+            # Reuse winning orientation from raw_res for a single check
             if not raw_res.orientation_tag.startswith("swap_ab"):
                 cand_snap.va_rc_px = raw_res.va_rc_px
                 cand_snap.vb_rc_px = raw_res.vb_rc_px
@@ -2039,7 +2037,7 @@ def refine_crystal_structure(
     shift0 = np.array(init_score.shift_px, dtype=np.float64)
     t_init_A = cand_in.thickness_A
 
-    # Deterministic saddle-breaking kick ONLY on genuinely clashing atoms
+    # Deterministic saddle-breaking kick on clashing atoms
     L2_A_init = L2_px_init * c.px_scale
     dz_start, kicked_mask = initialize_buckling_if_clashing(
         L2_A_init, uv0, cand_in.delta_z, z_arr, rcovs, cfg=c
@@ -2050,7 +2048,7 @@ def refine_crystal_structure(
     uv_prior = uv0.copy()
 
     # Identify exact co-columnar same-Z groups (e.g. 1H stacked chalcogens) so they move
-    # together as a unified 1*Z^1.7 column during L-BFGS-B rather than splitting apart!
+    # together as a unified 1*Z^1.7 column during L-BFGS-B rather than splitting apart
     _uv_chk, coco_clusters, _ = snap_cocolumnar_same_z_uv(
         L2_A_init,
         uv0,
@@ -2354,9 +2352,9 @@ def select_and_refine_candidates(
 ) -> List[RefinedCrystalResult]:
     """Screen K generated 3D crystal candidates via exact STEM+3D energy, then jointly refine top-M.
 
-    When ``is_low_signal`` or ``is_edge_on_stripe`` holds (zero top-view 2D STEM
-    periodicity), multi-cell hypothesis switching is gated OFF: candidate selection
-    is strictly restricted to the highest-prior lattice hypothesis group, and only
+    When ``is_low_signal`` or ``is_edge_on_stripe`` holds (no top-view 2D STEM
+    periodicity), multi-cell hypothesis switching is disabled: candidate selection
+    is restricted to the highest-prior lattice hypothesis group, and only
     3D covalent/heteropolar/steric refinement is applied within that cell.
     """
     c = cfg or RefinerConfig()
@@ -2366,7 +2364,7 @@ def select_and_refine_candidates(
 
     cand_list = [CrystalCandidate.from_any(rc) for rc in candidates]
 
-    # Gate OFF multi-cell forward-STEM hypothesis switching on blank or 1D edge-on stripe images!
+    # Disable multi-cell forward-STEM hypothesis switching on blank or 1D edge-on stripe images
     if not ctx.has_2d_stem_signal:
         best_prior_cand = max(cand_list, key=lambda x: x.prior_logp)
         top_key = _candidate_cell_key(best_prior_cand)

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Phase G3 Controlled Integration & Ablation Benchmark on Fold 0 (official pymatgen StructureMatcher).
+"""Controlled Fold-0 integration and ablation benchmark (`pymatgen` `StructureMatcher`).
 
-Compares strictly fold-trained components on `rep_folds` Fold 0 (`n = 556`) or `group_folds` Fold 0 (`n = 546`):
-  1. `A_wyckoff6_refv3`: Fold-strict `WyckoffPrototypeBankV3 (max_modes=6)` + `refiner_v3` + `predict_slab_c` (0 neural draws)
-  2. `B_flow_only_refv3`: `ColumnModeFlowV3` (8-ch `Phi_cell_v3`, K=6 draws) + `refiner_v3` + `predict_slab_c` (0 Wyckoff modes)
-  3. `C_joint_flow_plus_wyckoff6_f1v3`: Joint `ColumnModeFlowV3` + `WyckoffPrototypeBankV3 (6)` + `refiner_v3` + `predict_slab_c` (Factor-1 v3 cells)
-  4. `D_joint_flow_plus_wyckoff6_f1v4c4`: Same joint system on Factor-1 v4 C4 cells (`SquareScaleArbiter` + `Edge-On M4X4Y4`)
-  5. `E_joint_prior_tuned_f1v4c4`: Same with light `prior_weight=0.25, wyckoff_prior_scale=1.0` screening prior
+Compares fold-trained components on `rep_folds` Fold 0 (`n = 556`) or `group_folds` Fold 0 (`n = 546`):
+  1. `A_wyckoff6_refv3`: `WyckoffPrototypeBankV3 (max_modes=6)` + `refiner_v3` + `predict_slab_c` (0 flow draws)
+  2. `B_flow_only_refv3`: `ColumnModeFlowV3` (K=6 draws) + `refiner_v3` + `predict_slab_c` (0 Wyckoff modes)
+  3. `C_joint_flow_plus_wyckoff6_f1v3`: Joint `ColumnModeFlowV3` + `WyckoffPrototypeBankV3 (6)` + `refiner_v3` (Factor-1 v3 cells)
+  4. `D_joint_flow_plus_wyckoff6_f1v4c4`: Same joint system on Factor-1 v4 C4 cells
+  5. `E_joint_prior_tuned_f1v4c4`: Same with `prior_weight=0.25, wyckoff_prior_scale=1.0` screening prior
 """
 
 from __future__ import annotations

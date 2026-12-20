@@ -1,14 +1,9 @@
 #!/usr/bin/env python3
-"""Train and evaluate Phase G1 Conditional 3D Crystal Generation (`CondCrystalFlow`) OOF on dev_train.
+"""Train and evaluate v1 conditional 3D crystal generation (`CondCrystalFlow`) OOF on dev_train.
 
-Supports both:
-  - ``--backend torch``: Native FP32 PyTorch ``CondCrystalFlowNet`` (1.95M params,
-    CUDA GPU or CPU via ``PYTHON_BIN`` with PyTorch installed)
-  - ``--backend numpy``: Pure-NumPy/SciPy float32 analytical-backprop
-    ``NumpyCondCrystalFlow`` (646K params, runs 100% inside ``/usr/bin/python3.8``)
-
-Strictly out-of-fold on locked ``dev_train_ids`` (``n = 2,766``) with zero access
-to ``audit_ids`` or official ``test`` targets.
+Supports:
+  - ``--backend torch``: FP32 PyTorch ``CondCrystalFlowNet`` (1.95M params, CUDA or CPU).
+  - ``--backend numpy``: NumPy/SciPy float32 ``NumpyCondCrystalFlow`` (646K params).
 """
 
 from __future__ import annotations

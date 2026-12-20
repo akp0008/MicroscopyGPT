@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# End-to-end training reproduction script for CondCrystalFlowV3-DualPoolRefV3 (v3.0.0-atomgen).
-# Downloads and SHA256-verifies only the pinned HuggingFace training split
+# End-to-end training reproduction script for CondCrystalFlowV3-DualPoolRefV3.
+# Downloads and SHA256-verifies the pinned HuggingFace training split
 # (`knc6/microscopygpt-c2db-stem` @ 0db756fb10712364f3f870e17dea2ae18442ee37),
-# builds every v3 prerequisite cache strictly from `dev_train_ids` (n=2,766; zero access to
-# `audit_ids`, official test targets, or pre-existing workspace `.pkl` files), trains all
-# 10 Factor-1 v3 + SurgicalCellArbitersV4 + C5 + ColumnModeFlowV3 + WyckoffPrototypeBankV3 +
-# DirectSlabCRegressorV3 folds (`5 rep_folds + 5 group_folds`), and packs the unified gzip
-# bundle `src/generative/model/outputs/condcrystalflow_v3_bundle.pkl.gz`.
+# builds all prerequisite caches from `dev_train_ids` (n=2,766), trains all 10 folds
+# (`5 rep_folds + 5 group_folds`) of Factor-1 v3, pairwise cell arbiters, 3D competing-cell
+# BIC reranking, ColumnModeFlowV3, WyckoffPrototypeBankV3, and DirectSlabCRegressorV3, and
+# packs `src/generative/model/outputs/condcrystalflow_v3_bundle.pkl.gz`.
 #
 # Usage:
 #   bash scripts/generative/reproduce_generative_training.sh \

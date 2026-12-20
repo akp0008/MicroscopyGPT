@@ -1,8 +1,4 @@
-"""Conditional generative crystal structure modeling package (Phase G1).
-
-Strictly lives under ``src/generative/model/`` on branch ``gen-atomgen`` and
-never modifies any frozen ``v1.0.2`` predictive modules.
-"""
+"""Conditional generative 3D crystal structure modeling package."""
 
 from .physics_features import (
     ATOM_FEAT_DIM,

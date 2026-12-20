@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
-"""Pack the unified single-interpreter Phase G3 (`v3.0.0-atomgen`) generative model bundle.
+"""Pack the unified 10-fold CondCrystalFlowV3 generative model bundle.
 
-Combines strictly from `dev_train_ids` (`5 rep_folds + 5 group_folds`, zero `audit_ids` or test reads):
-  - 10 Python-3.12 Factor-1 v3 fold models (`rep_folds` 0..4 + `group_folds` 0..4),
-    omitting offline OOF prediction dictionaries.
-  - 10 fold-strict `SurgicalCellArbitersV4` models (`SquareScaleArbiter` + `SpecialRegimePhysicsModel`
-    for Edge-On `M4X4Y4` and blank frames).
-  - 10 fold-strict `WyckoffPrototypeBankV3` models (`zero_formula_memorization = True`, pure-NumPy
-    dual-head `predict_slab_c` trees + universal-role Wyckoff/centering modes).
-  - 10 fold-strict `DirectSlabCRegressorV3` (3-seed bagged L1 `HistGradientBoostingRegressor`).
-  - 10 GPU-trained `TorchColumnModeFlowV3` fold models (`g3_{scheme}_fold{0..4}_ckpt.pkl`),
-    storing only `cfg`, `final_loss`, and CPU float32 NumPy `ema` weights.
-  - Frozen `DualPool_RefV3` (`d = 0.35`, `C5` 3D competing-cell BIC reranker, `0.60/0.40` slab-c blend)
+Combines fold-trained models across `5 rep_folds + 5 group_folds` (`dev_train_ids`):
+  - 10 Factor-1 v3 fold models (omitting offline OOF prediction dictionaries).
+  - 10 `SurgicalCellArbitersV4` models (square-scale arbiter and edge-on `M4X4Y4` scaling).
+  - 10 `WyckoffPrototypeBankV3` models (anonymous-stoichiometry templates and dual-head
+    `predict_slab_c` trees).
+  - 10 `DirectSlabCRegressorV3` models (3-bag L1 `HistGradientBoostingRegressor`).
+  - 10 `TorchColumnModeFlowV3` checkpoints (`g3_{scheme}_fold{0..4}_ckpt.pkl`), storing
+    only `cfg`, `final_loss`, and CPU float32 NumPy `ema` weights.
+  - Frozen `DualPool_RefV3` (`d = 0.35`, competing-cell BIC reranker, `0.60/0.40` slab-c blend)
     inference configuration and environment provenance.
 
-Writes a deterministic gzip-compressed pickle (`mtime=0`) and prints exact byte size and SHA256.
+Writes a deterministic gzip-compressed pickle (`mtime=0`) and prints byte size and SHA256.
 """
 
 from __future__ import annotations
@@ -92,12 +90,12 @@ def fit_v3_fold_components_worker(task: Tuple[str, int, int]) -> Dict[str, Any]:
     val_set = set(_G_SPLITS[scheme][fk])
     train_ids = [rid for rid in _G_SPLITS["dev_train_ids"] if rid not in val_set]
 
-    # 1. Fold-strict SurgicalCellArbitersV4
+    # 1. Fold-trained pairwise cell arbiters.
     tr_aligned_rows = [_G_ALIGNED_SO3[rid] for rid in train_ids]
     arb = SurgicalCellArbitersV4(seed=seed)
     arb_info = arb.fit(tr_aligned_rows, _G_COND, _G_CRYST, _G_VARPRO, _G_V3OBS)
 
-    # 2. Fold-strict WyckoffPrototypeBankV3 (zero formula memorization)
+    # 2. Fold-trained WyckoffPrototypeBankV3 (anonymous-stoichiometry templates).
     bank = fit_wyckoff_prototype_bank([_G_STRIPPED[rid] for rid in train_ids])
 
     # 3. Fold-strict DirectSlabCRegressorV3 (3-seed bagged L1 HGB)
@@ -192,7 +190,7 @@ def fit_and_pack_bundle_v3(
             )
     print(f"[pack_bundle_v3] Loaded {len(flow_folds)} ColumnModeFlowV3 EMA checkpoints.", flush=True)
 
-    # 3. Fit 10 fold-strict v3 components (SurgicalCellArbitersV4 + WyckoffPrototypeBankV3 + DirectSlabCRegressorV3)
+    # 3. Fit 10 fold-trained arbiters, WyckoffPrototypeBankV3, and DirectSlabCRegressorV3.
     print("[pack_bundle_v3] Fitting 10 fold-strict arbiters, WyckoffPrototypeBankV3, and DirectSlabCRegressorV3...", flush=True)
     _G_SPLITS = json.loads((REPO_ROOT / "data/splits/splits_v1.json").read_text(encoding="utf-8"))
     dev_set = set(_G_SPLITS["dev_train_ids"])

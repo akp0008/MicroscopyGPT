@@ -10,8 +10,6 @@ All generative development on branch `gen-atomgen` inherits the frozen partition
 | **`audit_ids`** | **389** | **Held-out internal reserve** (excluded from all G1 training and hyperparameter tuning) | Disjoint from `dev_train_ids` (`2,766 + 389 = 3,155`) |
 | **Official `test`** | **352** | **Strictly quarantined official benchmark test split** | Input-only `(id, image, question, composition)` via `load_test_inputs()`; ground-truth targets strictly quarantined |
 
----
-
 ## 2. Explicit Disclosure of Prior `v1.0.2` Scalar-`a` Split History
 
 Scientific integrity requires recording the exact historical exposure of each partition prior to the start of full-structure generative research on `gen-atomgen`:
@@ -30,14 +28,12 @@ Scientific integrity requires recording the exact historical exposure of each pa
    - The `v1.0.2` scalar-`a` accuracy (`0.0082 Å` OOF, `0.0083 Å` test) came from a specialized scalar `CrystVarPro-DualViewL1` estimator and **must not** be assumed to transfer automatically to full 3D crystal generation.
    - In Phase G1+, all six scalar lattice predictions (`a, b, c, alpha, beta, gamma`) are extracted self-consistently from the generated 3D POSCAR (`Poscar.from_string(pred_poscar).atoms.lattice`), and their accuracy must be measured independently out-of-fold on `dev_train_ids`.
 
----
-
 ## 3. Mandatory Validation Rules for Phase G1+
 
 1. **Strict Out-of-Fold Development on `dev_train_ids` (`n = 2,766`)**:
    - Every learned module—cell-multiplicity classifier $p_\theta(Z_{\text{mult}} \mid I, C)$, lattice/vacuum prior $p_\theta(a, b, c, \gamma \mid I, C, Z_{\text{mult}})$, conditional crystal flow/denoising network $p_\theta(\{u_i, v_i, \Delta z_i\} \mid \Phi_{\text{cell}}, \{Z_i\}, a, b, c, \gamma)$, and any learned likelihood-guidance weights—must be trained strictly on each fold's training indices and evaluated strictly on its held-out validation indices within `dev_train_ids`.
    - Rapid Stage-G1 baseline iteration may evaluate out-of-fold on `rep_folds` Fold 0 (`n_train = 2,212`, `n_val = 554`) or all 5 `rep_folds` (`n = 2,766`), followed by full 5-fold `rep_folds` and 5-fold `group_folds` (formula-disjoint) verification before any model freeze.
-2. **Zero Leakage of Validation Structures or Priors**:
+2. **Fold-Scoped Fitting of Structural Priors**:
    - Any empirical Lookup/Prior over reduced formulas, stoichiometries, atomic species radii, or C2DB vacuum-padding statistics used inside a fold must be computed strictly from that fold's training subset (`train_idx`), never from full `dev_train_ids` or `3,155` `train`.
 3. **Complete Multi-Metric Reporting (No Selection-Bias Blind Spots)**:
    - Because official `rebuild.py` averages `StructureMatcher.get_rms_dist` only over matched structures (`rms_dist is not None`), every Phase G1+ experiment must report the complete metric vector produced by `src/generative/evaluation/evaluate_structures.py`:

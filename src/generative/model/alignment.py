@@ -1,12 +1,10 @@
-"""Exact crystallographic gauge alignment between training 3D crystals and Phi_cell.
+"""Crystallographic gauge alignment between training 3D crystals and Phi_cell.
 
 Aligns each training-fold crystal's fractional coordinates ``(u_i, v_i)`` to
 ``src.generative.conditioning.cell_field``'s origin-anchored ``Phi_cell[1]``
-(deconvolved Z^1.7 density) using ONLY exact 2D lattice isometries ``T in GL_2(Z)``
-(with ``dz -> -dz`` when ``det(T) = -1`` so the 3D crystal remains strictly
-proper-rotation SO(3) identical) and periodic 2D translations ``(t_u, t_v)``.
-
-Strictly for training-fold preparation; never touches test or validation targets.
+(deconvolved Z^1.7 density) over exact 2D lattice isometries ``T in GL_2(Z)``
+(flipping ``dz -> -dz`` when ``det(T) = -1`` to preserve proper SO(3) chirality)
+and periodic 2D translations ``(t_u, t_v)``.
 """
 
 from __future__ import annotations

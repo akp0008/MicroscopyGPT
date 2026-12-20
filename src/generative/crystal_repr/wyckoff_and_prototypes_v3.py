@@ -1,32 +1,29 @@
-"""Fold-strict Wyckoff prototype mode bank, proper SO(3) chirality alignment, and slab-c reconstructor.
+"""Wyckoff prototype mode bank, proper SO(3) chirality registration, and slab-c reconstructor.
 
-Provides three reference-free, zero-formula-memorization crystallographic components for 3D slab
-generation and refinement:
+Provides three crystallographic components for 3D slab generation and refinement:
 
 1. ``WyckoffPrototypeBankV3``:
-   - ``fit(train_records)`` indexes training structures solely by ``(stoich_signature, z_mult,
-     crystal_system_class)`` using universal crystal-chemical role slots ``(count_in_reduced,
-     sublayer_shell_tier, pauling_chi, -rcov_A)``. Zero chemical formulas or element symbols are
-     stored in the mode templates, guaranteeing identical generalization to unseen formulas.
-   - Preserves exact lattice-centering translation subgroups ``{(0.5, 0.5), (0.5, 0.0), (0.0, 0.5)}``
+   - ``fit(train_records)`` indexes training structures by anonymous stoichiometry signature,
+     unit-cell multiplicity ``z_mult``, and 2D crystal system class rather than chemical formula
+     strings, mapping atoms to crystal-chemical role slots ordered by ``(reduced_count,
+     sublayer_shell_tier, pauling_chi, -rcov_A)``.
+   - Preserves lattice-centering translation subgroups ``{(0.5, 0.5), (0.5, 0.0), (0.0, 0.5)}``
      and high-symmetry Wyckoff fractions so ``StructureMatcher(primitive_cell=True)`` primitive
-     reduction remains consistent with centered C2DB conventions.
-   - Combines fold-fitted medoid templates with analytical condensed-matter archetypes (``1H``,
-     ``1T``, ``1T'``, ``P4/nmm``, ``Pmmn``, ``Pnma``, ``BiI3``, ``GaSe/InSe``, ``CdI2``, ``MXene``,
+     reduction remains consistent with centered C2DB conventional cells.
+   - Combines fitted k-medoid templates with analytical condensed-matter archetypes (``1H``,
+     ``1T``, ``1T'``, ``P4/nmm``, ``Pmmn``, ``Pnma``, ``BiI3``, ``GaSe/InSe``, ``MXene``,
      planar/buckled honeycombs, and rocksalt bilayers), scales vertical buckling ``delta_z_A`` by
-     query covalent radii and 3D heteropolar bond equilibrium, registers in-plane ``(u, v)`` to
-     STEM ``peak_tokens`` / ``phi_cell`` under proper ``SO(3)`` isometries (``dz -> -dz`` whenever
-     ``det(T_2D) == -1``), and emits competing species-column permutations for pseudo-isoelectronic
-     elements.
+     query covalent radii, registers in-plane ``(u, v)`` to STEM ``peak_tokens`` or ``phi_cell``
+     under proper ``SO(3)`` rotations (``dz -> -dz`` whenever ``det(T_2D) == -1``), and emits
+     competing species-column permutations for equal-count elements with similar atomic number.
 
 2. ``PureNumpyL1VacuumReconstructor``:
-   - Fast (< 20 ms fit, pure NumPy arrays, Python 3.8-3.12 pickle-portable) L1 iteratively
-     reweighted least-squares model predicting ``vac_pad_A = c - h_slab_A`` from universal
-     electronic/geometric features including the C2DB fixed-c relaxation shift
-     ``Delta_h = h_expected(r_cov, stoich) - h_slab_A``.
+   - Dual-head L1 gradient-boosted tree ensemble exported to plain NumPy arrays, predicting
+     ``c`` and ``vac_pad_A = c - h_slab_A`` from covalent radii, sublayer shell tiers, and the
+     C2DB fixed-``c`` relaxation thickness shift ``Delta_h = h_expected(r_cov, stoich) - h_slab_A``.
 
-3. Standalone proper ``SO(3)`` alignment, reference-free centering projection, and rectangular
-   axis-convention priors:
+3. Proper ``SO(3)`` registration, centering/Wyckoff coordinate projection, and rectangular
+   ``[001]`` surface axis-ordering priors:
    - ``align_crystal_to_field_so3``
    - ``project_to_centering_and_wyckoff_symmetry``
    - ``extract_rectangular_convention_priors``
@@ -77,7 +74,7 @@ def _clean_mod1(arr: np.ndarray, eps: float = 1e-9) -> np.ndarray:
 
 
 def classify_2d_crystal_system(a: float, b: float, gamma: float) -> str:
-    """Classify a 2D cell into five canonical symmetry buckets."""
+    """Classify a 2D cell into five symmetry categories."""
     af, bf, gf = float(a), float(b), float(gamma)
     g_int = int(round(gf))
     rel_ab = abs(af - bf) / max(af, bf, 1e-6)
@@ -121,11 +118,10 @@ def lattice_2d_proper_isometries(a: float, b: float, gamma_deg: float, tol: floa
 
 
 def _universal_role_ordering(composition: str, z_mult: int) -> Dict[str, Any]:
-    """Map composition elements to formula-blind crystal-chemical role slots.
+    """Map composition elements to crystal-chemical role slots.
 
-    Unique elements are ordered by ``(reduced_count, sublayer_shell_tier, pauling_chi, -rcov_A)``.
-    Within the resulting sequence of length ``N = z_mult * N_reduced``, role slots never store
-    element names, enabling exact transfer across unseen chemical formulas.
+    Unique elements are ordered by ``(reduced_count, sublayer_shell_tier, pauling_chi, -rcov_A)``
+    so templates depend on anonymous stoichiometry and chemical role rather than element symbols.
     """
     reduced, _ = parse_reduced_formula(composition)
     sub = compute_species_sublayer_priors(composition, z_mult)
@@ -187,7 +183,7 @@ def detect_and_project_centering(
     gamma: float,
     max_tol_A: float = 0.42,
 ) -> Tuple[np.ndarray, np.ndarray, Optional[Tuple[float, float]]]:
-    """Detect and project onto an exact 2D lattice-centering translation ``(0.5, 0.5)``, ``(0.5, 0)``, or ``(0, 0.5)``."""
+    """Detect and project onto a 2D lattice-centering translation ``(0.5, 0.5)``, ``(0.5, 0)``, or ``(0, 0.5)``."""
     n = len(species_or_roles)
     counts = Counter(species_or_roles)
     g = counts[species_or_roles[0]]
@@ -270,10 +266,10 @@ def project_to_centering_and_wyckoff_symmetry(
     max_centering_tol_A: float = 0.42,
     wyckoff_snap_tol_A: float = 0.035,
 ) -> Tuple[np.ndarray, Optional[Tuple[float, float]]]:
-    """Reference-free lattice-centering and special-Wyckoff coordinate projector.
+    """Project fractional coordinates onto detected 2D lattice centering and nearby special Wyckoff fractions.
 
-    Eliminates coordinate jitter that breaks ``StructureMatcher(primitive_cell=True)`` reduction
-    on centered ``Z_mult in {2, 4}`` slabs without reading any reference structure.
+    Removes small coordinate perturbations that prevent ``StructureMatcher(primitive_cell=True)``
+    from reducing centered ``Z_mult in {2, 4}`` conventional cells to their primitive cells.
     """
     fc = np.asarray(frac_coords, dtype=np.float64).reshape((len(elements), 3))
     w_unw, w_mean, _, _ = unwrap_periodic_slab_w(fc[:, 2])
@@ -283,8 +279,7 @@ def project_to_centering_and_wyckoff_symmetry(
     )
 
     if wyckoff_snap_tol_A > 0.0:
-        # Snap individual coordinates that lie within wyckoff_snap_tol_A of exact special fractions
-        # ONLY if doing so preserves any detected centering translation
+        # Snap coordinates within wyckoff_snap_tol_A of special fractions when centering is preserved
         snapped_uv = uv_proj.copy()
         for dim, length in ((0, float(a)), (1, float(b))):
             tol_f = wyckoff_snap_tol_A / max(length, 1.0)
@@ -314,10 +309,7 @@ def _canonical_wyckoff_slot_sort(
     uv: np.ndarray,
     dz_A: np.ndarray,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Deterministically order identical-species atoms by ``(round(u,4), round(v,4), -round(dz,4))``.
-
-    Prevents arbitrary permutation noise across training examples in flow-matching coupling.
-    """
+    """Order identical-species atoms by ``(round(u, 4), round(v, 4), -round(dz, 4))``."""
     uv_c = _clean_mod1(uv)
     dz_c = np.asarray(dz_A, dtype=np.float64) - float(np.mean(dz_A))
     groups: Dict[str, List[int]] = defaultdict(list)
@@ -351,15 +343,15 @@ def align_crystal_to_field_so3(
     phi_cell: Optional[np.ndarray] = None,
     peak_tokens: Optional[Sequence[Mapping[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Align 3D ``(uv, dz_A)`` to ``phi_cell`` or ``peak_tokens`` using strictly proper ``SO(3)`` isometries.
+    """Align 3D ``(uv, dz_A)`` to ``phi_cell`` or ``peak_tokens`` using proper ``SO(3)`` rotations.
 
-    Fixes two training/conditioning degeneracies:
+    Addresses two 2D-to-3D registration symmetries:
     1. Whenever a 2D reflection ``det(T_2D) == -1`` is applied to ``(u, v)``, ``dz_A`` is negated
-       ``dz_A -> -dz_A`` so the 3D transformation ``diag(T_2D, -1)`` has ``det == +1`` (preserving
-       3D chirality on all chiral slabs).
-    2. For achiral slabs that possess an internal ``det(T_sym) == -1`` mirror symmetry leaving the
-       2D column pattern invariant, ties are broken deterministically in favor of positive canonical
-       z-polarity, and identical-species slots are sorted canonically.
+       ``dz_A -> -dz_A`` so the 3D transformation ``diag(T_2D, -1)`` has ``det == +1``, preserving
+       3D chirality on chiral slabs.
+    2. For achiral slabs with an internal ``det(T_sym) == -1`` mirror symmetry that leaves the 2D
+       column pattern invariant, ties are broken in favor of positive canonical z-polarity, and
+       identical-species slots are sorted deterministically.
     """
     uv_in = _clean_mod1(np.asarray(uv, dtype=np.float64).reshape((-1, 2)))
     dz_in = np.asarray(dz_A, dtype=np.float64).reshape(-1).copy()
@@ -489,17 +481,16 @@ def extract_rectangular_convention_priors(
     s_a_row: float,
     s_b_col: float,
 ) -> Dict[str, float]:
-    """Reference-free crystal-chemical priors for C2DB rectangular ``a > b`` vs ``a < b`` conventions.
+    """Crystal-chemical priors for C2DB rectangular ``a > b`` vs ``a < b`` axis conventions.
 
-    Captures two structural regimes where ``Surface([0,0,1])`` preserves ``s_a == a_orig`` unswapped
-    contrary to naive majority-stoichiometry ``min/max`` heuristics:
-    1. Large-cell pentagonal / lone-pair monoclinic ``AB2`` slabs (``ZnS2/Se2/Te2``, ``GaTe2``,
-       ``SbTe2``) with ``min(s_a, s_b) >= 5.25 A`` and ``aspect < 1.28`` -> ``a_orig = max = s_a``
-       (contrast with ``1T'`` transition-metal dichalcogenides where ``min(s_a, s_b) < 4.2 A``
-       and ``a_orig = min = s_b``).
-    2. Lone-pair / ``d^10`` chain-buckled chalcohalides (``Ag/Hg/Ge/Sn/Pb`` ``ABC``) where the
-       covalent zigzag chain runs along ``a_orig = min = s_a`` (contrast with ``FeOCl``-type
-       transition-metal ``Pmmn`` oxyhalides where ``a_orig = max = s_b``).
+    Identifies two structural families where ``Surface([0, 0, 1])`` keeps ``s_a == a_orig`` unswapped:
+    1. Large-cell pentagonal or lone-pair monoclinic ``AB2`` slabs (``ZnS2/Se2/Te2``, ``GaTe2``,
+       ``SbTe2``) with ``min(s_a, s_b) >= 5.25 A`` and ``aspect < 1.28`` (``a_orig = max = s_a``,
+       unlike ``1T'`` transition-metal dichalcogenides where ``min(s_a, s_b) < 4.2 A`` and
+       ``a_orig = min = s_b``).
+    2. Lone-pair or ``d^10`` chain-buckled chalcohalides (``Ag/Hg/Ge/Sn/Pb`` ``ABC``) whose covalent
+       zigzag chain runs along ``a_orig = min = s_a`` (unlike ``FeOCl``-type ``Pmmn`` oxyhalides
+       where ``a_orig = max = s_b``).
     """
     reduced, _ = parse_reduced_formula(composition)
     stoich = anonymous_stoichiometry(composition)
@@ -598,11 +589,11 @@ def _predict_numpy_trees_one(model_dict: Dict[str, Any], x: np.ndarray) -> float
 
 
 class PureNumpyL1VacuumReconstructor:
-    """Zero-formula-memorization, pure-NumPy-serialized L1 GBDT slab-c & vacuum reconstructor.
+    """Pure-NumPy-serialized L1 gradient-boosted tree reconstructor for slab height ``c``.
 
-    Fits dual L1 tree ensembles (vacuum-padding head ``c - h_slab`` + thickness-jitter-hardened
-    direct-``c`` head) and exports all trees to plain NumPy arrays so serialized bundles are 100%
-    independent of scikit-learn versions across Python 3.8-3.12.
+    Fits a vacuum-padding ensemble (``c - h_slab``) and a thickness-jitter-augmented direct-``c``
+    ensemble using stoichiometry, covalent-radius, and sublayer features, exporting tree arrays to
+    NumPy for scikit-learn-independent serialization.
     """
 
     def __init__(self, n_estimators: int = 180, max_depth: int = 5, learning_rate: float = 0.06) -> None:
@@ -816,7 +807,7 @@ class PureNumpyL1VacuumReconstructor:
 
 @dataclass
 class StructuralModeProposal:
-    """Discrete symmetry-exact 3D structural mode candidate ready for forward-STEM scoring or flow bridging."""
+    """Discrete 3D structural mode candidate for forward-STEM scoring or flow bridging."""
 
     mode_id: str
     mode_source: str
@@ -922,7 +913,7 @@ def _pythagorean_bond_adjust_dz(
     gamma: float,
     centering_t: Optional[Tuple[float, float]] = None,
 ) -> np.ndarray:
-    """Softly prevent unphysical 3D covalent overlaps when scaling a prototype template to a query cell."""
+    """Adjust prototype vertical coordinates ``dz`` to avoid 3D covalent overlaps in a query 2D cell."""
     dz = dz_init_A.copy() - float(np.mean(dz_init_A))
     n = len(species)
     if n <= 1:
@@ -971,7 +962,7 @@ def _analytical_wyckoff_templates(
     b: float,
     gamma: float,
 ) -> List[Tuple[str, np.ndarray, np.ndarray, Optional[Tuple[float, float]], float]]:
-    """Built-in analytical condensed-matter Wyckoff archetypes in role-slot coordinates.
+    """Analytical condensed-matter Wyckoff archetypes in role-slot coordinates.
 
     Returns ``[(arch_name, uv_role, dz_role_A, centering_t, base_prior), ...]``.
     """
@@ -1099,7 +1090,7 @@ def _analytical_wyckoff_templates(
 
 
 class WyckoffPrototypeBankV3:
-    """Fold-strict, zero-formula-memorization 3D Wyckoff prototype bank & slab-c reconstructor."""
+    """3D Wyckoff prototype mode bank keyed by anonymous stoichiometry, multiplicity, and 2D crystal system."""
 
     def __init__(self, max_modes_per_bucket: int = 6) -> None:
         self.max_modes_per_bucket = int(max_modes_per_bucket)
@@ -1132,7 +1123,7 @@ class WyckoffPrototypeBankV3:
             role_info = _universal_role_ordering(comp, zm)
             r_bond = role_info["r_bond_scale_A"]
 
-            # Re-index raw record atoms into universal role slots (greedy deterministic grouping by element)
+            # Map record atoms to crystal-chemical role slots
             el_buckets: Dict[str, List[int]] = defaultdict(list)
             for idx, e in enumerate(els):
                 el_buckets[str(e)].append(idx)
@@ -1147,7 +1138,7 @@ class WyckoffPrototypeBankV3:
             uv_sym, dz_sym, cent_t = detect_and_project_centering(
                 role_info["role_ids"].tolist(), uv_r, dz_r, a, b, gamma, max_tol_A=0.045
             )
-            # Snap exact special Wyckoff fractions within 0.008 fractional units
+            # Snap coordinates within 0.008 fractional units of special Wyckoff positions
             for dim in (0, 1):
                 for k in range(len(uv_sym)):
                     diffs = np.abs(periodic_wrap_delta_uv(float(uv_sym[k, dim]) - SPECIAL_WYCKOFF_FRACTIONS))
@@ -1256,7 +1247,7 @@ class WyckoffPrototypeBankV3:
         phi_cell: Optional[np.ndarray] = None,
         max_modes: int = 8,
     ) -> List[StructuralModeProposal]:
-        """Emit competing symmetry-exact 3D structural modes registered to ``peak_tokens`` / ``phi_cell``."""
+        """Propose 3D structural modes registered to ``peak_tokens`` or ``phi_cell``."""
         af, bf, gf = float(a), float(b), float(gamma)
         zm = int(z_mult)
         stoich = anonymous_stoichiometry(composition)
@@ -1268,7 +1259,7 @@ class WyckoffPrototypeBankV3:
 
         raw_templates: List[Tuple[str, str, np.ndarray, np.ndarray, Optional[Tuple[float, float]], float]] = []
 
-        # 1. Fold-fitted medoid templates (exact bucket first, then pooled stoich+z_mult backoff)
+        # 1. Fitted medoid templates (exact bucket first, then pooled stoich + z_mult backoff)
         exact_modes = self.modes_by_bucket.get((stoich, zm, csys), [])
         for m_idx, tmpl in enumerate(exact_modes):
             raw_templates.append(
@@ -1295,13 +1286,13 @@ class WyckoffPrototypeBankV3:
                     )
                 )
 
-        # 2. Analytical condensed-matter Wyckoff archetypes
+        # 2. Analytical Wyckoff archetypes
         for arch_name, uv_a, dz_a, cent_a, w_a in _analytical_wyckoff_templates(
             stoich, zm, csys, role_info, af, bf, gf
         ):
             raw_templates.append((arch_name, "analytical_wyckoff", uv_a, dz_a, cent_a, w_a))
 
-        # 3. Fallback smooth sublayer-shell lattice initialization if rare unseen stoichiometry has 0 templates
+        # 3. Fallback sublayer-shell spiral initialization when no template matches
         if not raw_templates:
             sub_c = role_info["sublayer_priors_canon"]
             n_tot = len(canon_sp)
@@ -1309,11 +1300,10 @@ class WyckoffPrototypeBankV3:
             uv_fb = _clean_mod1(np.column_stack([np.arange(n_tot) / float(max(n_tot, 1)), (np.arange(n_tot) * 0.618034) % 1.0]))
             signs = np.where(np.sin(ang + 0.3) >= 0.0, 1.0, -1.0)
             dz_fb = signs * sub_c["expected_abs_dz_A"]
-            # Convert canon -> role order
             c2r = role_info["canon_to_role"]
             raw_templates.append(("fallback_shell_spiral", "analytical_fallback", uv_fb[c2r], dz_fb[c2r], None, 0.20))
 
-        # Check if composition has pseudo-isoelectronic equal-count element pairs whose site roles could swap
+        # Generate role-swapped variants for equal-count elements with similar atomic number
         uniq_role_els = role_info["uniq_role_elements"]
         red_counts, _ = parse_reduced_formula(composition)
         swap_role_pairs: List[Tuple[int, int]] = []
@@ -1329,7 +1319,6 @@ class WyckoffPrototypeBankV3:
         expanded_templates = list(raw_templates)
         if swap_role_pairs and len(raw_templates) > 0:
             r_ids = role_info["role_ids"]
-            # Add role-swapped variants for the top-2 templates
             for base_id, base_src, uv_b, dz_b, cent_b, w_b in raw_templates[:2]:
                 for r1, r2 in swap_role_pairs[:2]:
                     idx1 = np.nonzero(r_ids == r1)[0]
@@ -1351,12 +1340,11 @@ class WyckoffPrototypeBankV3:
 
         proposals: List[StructuralModeProposal] = []
         for m_name, m_src, uv_role, dz_role, cent_t, p_weight in expanded_templates:
-            # Map from universal role slots -> CanonicalCrystal (-Z, symbol) slots
+            # Map role-ordered slots to CanonicalCrystal (-Z, symbol) slot order
             uv_can = _clean_mod1(uv_role[role_to_canon])
             dz_can = np.asarray(dz_role[role_to_canon], dtype=np.float64)
             dz_can = _pythagorean_bond_adjust_dz(canon_sp, uv_can, dz_can, af, bf, gf, centering_t=cent_t)
 
-            # Register in-plane (u, v) to peak_tokens / phi_cell under proper SO(3) isometries
             reg = align_crystal_to_field_so3(
                 uv_can, dz_can, canon_sp, af, bf, gf, phi_cell=phi_cell, peak_tokens=peak_tokens
             )
@@ -1364,8 +1352,7 @@ class WyckoffPrototypeBankV3:
             dz_reg = reg["dz_A"]
             pk_score = float(reg["score"])
 
-            # Re-project exact lattice centering if template was centered (align_crystal_to_field_so3 applies
-            # integer unimodular T + global shift, which maps a centering vector t to (t @ T) mod 1!)
+            # Re-project lattice centering after unimodular registration (t maps to (t @ T) mod 1)
             eff_cent: Optional[Tuple[float, float]] = None
             if cent_t is not None:
                 uv_reg, dz_reg, eff_cent = detect_and_project_centering(
@@ -1402,7 +1389,7 @@ class WyckoffPrototypeBankV3:
 
         proposals.sort(key=lambda p: -p.combined_score)
 
-        # Deduplicate near-identical 3D modes (within 0.08 A 3D RMSD in the same gauge)
+        # Deduplicate modes within 0.08 A 3D RMSD in the registered gauge
         kept: List[StructuralModeProposal] = []
         lat2d = lattice_2d_matrix(af, bf, gf)
         for cand in proposals:
@@ -1429,5 +1416,5 @@ def fit_wyckoff_prototype_bank(
     train_records: Iterable[Any],
     max_modes_per_bucket: int = 6,
 ) -> WyckoffPrototypeBankV3:
-    """Convenience constructor fitting ``WyckoffPrototypeBankV3`` on a training fold."""
+    """Fit and return a ``WyckoffPrototypeBankV3`` instance on ``train_records``."""
     return WyckoffPrototypeBankV3(max_modes_per_bucket=max_modes_per_bucket).fit(train_records)

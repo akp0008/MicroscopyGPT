@@ -1,7 +1,8 @@
 """Symmetry-canonicalized 8-channel periodic torus conditioning field and discrete cell observables.
 
-Provides reference-free Phase G3 geometric conditioning and ambiguity-resolving observables
-from `(img_uint8, composition)` without modifying `cell_field.py` or frozen `v1.0.2` modules:
+Computes an 8-channel periodic unit-cell conditioning tensor, 39 symmetry and sublattice observables,
+and per-species radiometric visibility estimates from a simulated HAADF-STEM micrograph
+(`Surface([0, 0, 1])` projection at `0.05` A/px) and reduced chemical formula:
 
   1. `CellFieldConditioningV3` (`phi_cell_v3` of shape `(8, 32, 32)`, `float32` on `[0, 1)^2`):
        [0] `haadf_folded`       in `[0, 1]` (multi-repeat B-spline folded HAADF intensity)
@@ -215,12 +216,12 @@ def compute_atom_visibility_snr(
     folded_noise_floor: float = 0.025,
     species_list: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
-    """Compute reference-free radiometric HAADF visibility SNR for each species in `composition`.
+    """Compute radiometric HAADF visibility SNR for each species in `composition`.
 
     Compares single-atom relative `Z^1.7` contrast `(Z_i / Z_max)^1.7` against `folded_noise_floor`
     on the repeat-averaged torus field. Light elements (`Z <= 9`) in heavy transition-metal or
-    post-transition-metal hosts (`Z_max >= 40`) fall below `SNR = 1.5` when isolated and should be
-    placed via 3D coordination equilibrium rather than direct STEM peak fitting.
+    post-transition-metal hosts (`Z_max >= 40`) fall below `SNR = 1.5` when isolated and are
+    weighted toward 3D coordination equilibrium rather than direct STEM peak fitting.
     """
     red = _reduced_formula_counts(composition)
     elems = list(species_list) if species_list is not None else sorted(red.keys())
@@ -291,10 +292,7 @@ def compute_cell_conditioning_field_v3(
     scorer: Optional[ContinuousTranslationScorer] = None,
     deconv_reg: float = 0.018,
 ) -> CellFieldConditioningV3:
-    """Compute symmetry-canonicalized `8 x G x G` torus conditioning tensor and 36 physics observables.
-
-    Operates strictly from `(img_uint8, va_rc_px, vb_rc_px, composition)` without reference coordinates.
-    """
+    """Compute symmetry-canonicalized `8 x G x G` torus conditioning tensor and 39 cell observables."""
     arr = _prepare_image_float(np.asarray(img_uint8))
     sc = scorer if scorer is not None else ContinuousTranslationScorer(arr)
     base_fld = compute_cell_conditioning_field(
@@ -467,7 +465,7 @@ def compute_cell_conditioning_field_v3(
             )
             prim_uv_list.append([rp.u, rp.v])
 
-    # 5. Extract all 39 CELL_V3_OBSERVABLE_NAMES
+    # 5. Fourier 3-phase invariants, axial-glide extinctions, centering, and 1D profile observables
     F = np.fft.fft2(rho) / float(G * G)
     p10, p20, p30 = abs(F[1, 0]) ** 2, abs(F[2, 0]) ** 2, abs(F[3, 0]) ** 2
     p01, p02, p03 = abs(F[0, 1]) ** 2, abs(F[0, 2]) ** 2, abs(F[0, 3]) ** 2
@@ -729,11 +727,9 @@ def sample_cell_field_v3_torus_torch(phi_cell_v3: Any, uv: Any) -> Any:
     return sample_cell_field_torus_torch(phi_cell_v3, uv)
 
 
-# -----------------------------------------------------------------------------
-# Offline training-only (`dev_train_ids`, n = 2,766) evaluation & cache builder
-# -----------------------------------------------------------------------------
+# Development-split error decomposition and observable cache builder
 def evaluate_dev_train_error_decomposition() -> Dict[str, Any]:
-    """Decompose v2 OOF `a` error across all `2,766` `dev_train` records by physical mechanism."""
+    """Decompose cross-validated lattice-`a` error across the `2,766` development records by mechanism."""
     from src.data_interface.loader import load_train_records
 
     with open(REPO_ROOT / "data" / "splits" / "splits_v1.json", "r", encoding="utf-8") as f:
@@ -864,7 +860,7 @@ def _worker_build_dev_train_v3(args: Tuple[str, str, str, Dict[str, Any]]) -> Tu
 
 
 def build_dev_train_v3_cache(n_workers: int = 56) -> Dict[str, Any]:
-    """Build gitignored `dev_train_v3_observables.pkl` and `dev_train_v3_diagnostics.json` on `dev_train`."""
+    """Precompute `dev_train_v3_observables.pkl` and `dev_train_v3_diagnostics.json` on the development split."""
     from src.data_interface.loader import load_train_records
 
     t0 = time.perf_counter()
@@ -887,7 +883,6 @@ def build_dev_train_v3_cache(n_workers: int = 56) -> Dict[str, Any]:
     by_id = dict(pairs)
     wall_s = time.perf_counter() - t0
 
-    # Verify zero NaNs or Infs across all 54,764 x 39 precomputed observables
     total_hyps = 0
     for rid, ent in by_id.items():
         mat = ent["hyp_observables"]

@@ -41,7 +41,7 @@ _G_SPLITS: Dict[str, Any] = {}
 
 
 def _fit_and_score_seed(args_tuple: Tuple[str, int, int, int]) -> Dict[str, Any]:
-    """Fit one seed AND compute its raw validation scores in parallel inside worker!"""
+    """Fit one seed and compute raw validation scores in a worker process."""
     scheme, fold, bag_idx, seed = args_tuple
     t0 = time.perf_counter()
     fold_key = f"fold_{fold}"

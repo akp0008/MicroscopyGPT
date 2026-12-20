@@ -1,4 +1,4 @@
-# Phase G3 Full 10-Fold Independent Verification Report (`gen-atomgen-v3`)
+# Full 10-Fold Independent Verification Report (`CondCrystalFlowV3`)
 
 ## 1. Scope and Verification Protocol
 
@@ -9,8 +9,6 @@ All evaluations were executed independently from raw generated `POSCAR` strings 
 Strict data quarantine was maintained throughout:
 - Only `dev_train_ids` (`N = 2,766`) from `data/splits/splits_v1.json` were accessed.
 - Neither `audit_ids` (`n = 389`, reserved for post-freeze validation) nor official test targets (`n = 352`, strictly quarantined) were opened or scored during Phase G3 development or OOF verification.
-
----
 
 ## 2. Preservation, Split Integrity, Formula Blindness, and Reference-Free Purity Audit
 
@@ -27,8 +25,6 @@ Strict data quarantine was maintained throughout:
 3. **Static AST, Prose/Path Hygiene, and Live Monkey-Patched Runtime Reference-Free Purity**:
    - Static AST inspection across all `51` generative Python modules/scripts and `20` generative Markdown notes passed with `0` pretrained foundation-model imports, `0` scalar-bundle or competitor-prediction references, `0` test-target accesses, `0` inference target-attribute violations, `0` internal handle/sequence tokens, and `0` hardcoded local user paths.
    - Live runtime execution of the full Phase G3 stack (`extract_image_hypotheses_v3_observables`, `compute_cell_conditioning_field_v3`, `compute_atom_visibility_snr`, `extract_rectangular_convention_priors`, `WyckoffPrototypeBankV3`, `compare_competing_cells_with_3d_render`, `build_column_anchor_bank`, `TorchColumnModeFlowV3`, and `generate_and_refine_v3` with `dual_pool_refine=True`) on synthetic `StrictInputOnlyRecord` inputs (`SYNTH_V3_MoS2`, `SYNTH_V3_GeSe`, `SYNTH_V3_BLANK`) with `load_train_records` monkey-patched to raise `PermissionError` passed end-to-end with `0.000000` `POSCAR`-to-scalar discrepancy.
-
----
 
 ## 3. Independent Full 10-Fold OOF Evaluation (`22,128` Generated 3D Crystals)
 
@@ -55,8 +51,6 @@ Strict data quarantine was maintained throughout:
 | **G3 `dualpool_refv3` (Locked Candidate)** | **`100.00%`** | **`99.86%`** | **`0.14%`** | **`99.35%` (`35/35`)** | **`97.51%` (`2,697`)** | **`0.0714` (`0.0447`)** | **`0.2759`** | **`0.0946`** | **`0.0075` (`0.007502`)** | **`0.0191`** | **`0.2838`** | **`0.4826`** |
 
 Every metric reported in `src/generative/model/outputs/g3_10fold_oof_summary.json` matches the independent `evaluate_structures.py` re-evaluation to `6` decimal places (`0.000000` discrepancy across all `8` evaluation runs). Angles `alpha` and `beta` achieve `0.0000°` MAE across all runs, and `POSCAR`-to-`atomgen_7` self-consistency + 7-archive `.csv.zip` packaging validation (`validate_atomgen_7file_dir`) passed across all `22,128` rows.
-
----
 
 ## 4. Technical Diagnostics, Generator Contribution, and Pre-Freeze Packaging Recommendations
 

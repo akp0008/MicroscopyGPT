@@ -1,4 +1,4 @@
-"""Canonical 3D crystal slab representation, reversible JARVIS POSCAR codec, periodic Hungarian OT alignment, and Phase G2 multiplicity/sublayer electronic priors."""
+"""Canonical 3D crystal slab representation, JARVIS POSCAR serialization, periodic Hungarian alignment, and unit-cell multiplicity and sublayer electronic priors."""
 
 from src.generative.crystal_repr.canonical_crystal import (
     ANION_ELEMENTS,

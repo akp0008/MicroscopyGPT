@@ -1,18 +1,15 @@
-"""CondCrystalFlow v2: Native-FP32 GPU-Resident Conditional Crystal Flow Transformer.
+"""CondCrystalFlow v2: FP32 GPU-resident conditional crystal flow transformer.
 
-Phase G2 upgrades over v1 (`crystal_flow_torch.py`):
-  1. Pauling sublayer-shell & relative electronegativity atom embeddings
-     (24 dims/atom, capturing inner-cation / mid-chalcogen / outer-halide-H
-     vertical layering in ternary and quaternary 2D slabs).
-  2. Exact differentiable 3x3 periodic torus stencil sampling of `Phi_cell`
-     (45 local value/gradient/curvature channels per atom) + high-res `F_hi`.
-  3. Direct cross-attention bank concatenating the 64 circular-ResNet 8x8 tokens
-     with up to 12 exact subpixel `PeakToken2D` column tokens (`76` image tokens).
+Architectural components on ``T^{2N} x R^N``:
+  1. Pauling sublayer-shell and relative electronegativity atom embeddings
+     (24 dims/atom, capturing inner-cation / mid-chalcogen / outer-halide-H layering).
+  2. Differentiable 3x3 periodic torus stencil sampling of `Phi_cell`
+     (45 local value/gradient/curvature channels per atom) and high-res `F_hi`.
+  3. Cross-attention bank concatenating the 64 circular-ResNet 8x8 tokens with
+     up to 12 subpixel `PeakToken2D` column tokens (`76` image tokens).
   4. Differentiable 3D heteropolar pairwise bond-length, Pauling steric clash,
-     and slab-thickness auxiliary loss ramped smoothly over `t in [0.65, 1.0]`.
-  5. GPU-resident static tensor cache + fast exact species-wise OT coupling
-     (zero scipy overhead for k <= 3), yielding ~4-5x faster FP32 training on
-     Pascal GPUs (Quadro P2200, sm_61, zero bf16/FlashAttention dependency).
+     and slab-thickness auxiliary loss ramped over `t in [0.65, 1.0]`.
+  5. GPU-resident static tensor cache and exact species-wise OT coupling.
 """
 
 from __future__ import annotations
@@ -333,7 +330,7 @@ if HAS_TORCH:
             return h * atom_mask.unsqueeze(-1).float()
 
     class CondCrystalFlowV2Net(nn.Module):
-        """Phase G2 Conditional Crystal Flow-Matching Transformer with 3x3 stencil & peak tokens."""
+        """Conditional crystal flow-matching transformer with 3x3 periodic stencil and peak tokens."""
 
         def __init__(self, cfg: Optional[CondCrystalFlowV2Config] = None):
             super().__init__()
@@ -450,7 +447,7 @@ if HAS_TORCH:
         def _sample_phi_3x3(self, phi_cell: "torch.Tensor", uv_t: "torch.Tensor") -> "torch.Tensor":
             """Exact periodic 3x3 stencil bilinear sampling of ``Phi_cell`` -> ``(B, N, 9*C)``."""
             B, N, _ = uv_t.shape
-            # Stack all 9 offset queries into (B, 9*N, 2) for a single gather pass!
+            # Stack all 9 stencil offset queries into (B, 9*N, 2) for one gather pass.
             uv_9 = (uv_t.unsqueeze(2) + self.stencil_offsets.view(1, 1, 9, 2)).reshape(B, 9 * N, 2)
             sampled = bilinear_sample_periodic_torch(phi_cell, uv_9)  # (B, 9*N, C)
             return sampled.reshape(B, N, 9 * phi_cell.shape[1])
@@ -589,7 +586,7 @@ if HAS_TORCH:
 
 
     class TorchCondCrystalFlowV2:
-        """GPU-resident native-FP32 trainer and fast batched sampler for Phase G2."""
+        """GPU-resident FP32 trainer and batched Heun ODE sampler for CondCrystalFlowV2."""
 
         def __init__(
             self,
@@ -635,7 +632,7 @@ if HAS_TORCH:
             dev = self.device
             c = self.cfg
 
-            # Allocate contiguous static arrays once and transfer to GPU VRAM (~60 MB total!)
+            # Allocate contiguous static arrays once and transfer to device memory.
             phi_all = np.zeros((n_data, c.phi_channels, 32, 32), dtype=np.float32)
             pk_all = np.zeros((n_data, MAX_PEAK_TOKENS, PEAK_TOK_RAW_DIM), dtype=np.float32)
             pkm_all = np.zeros((n_data, MAX_PEAK_TOKENS), dtype=np.bool_)
@@ -708,7 +705,7 @@ if HAS_TORCH:
             z1_g = torch.from_numpy(z1_all).to(dev)
             w_scale_g = torch.from_numpy(w_scale_all).to(dev)
 
-            # Precompute exact GT 3D minimum-image distances, heteropolar bond weights & slab thickness on GPU!
+            # Precompute 3D minimum-image distances, heteropolar bond weights, and slab thickness.
             with torch.no_grad():
                 d3d_gt_list = []
                 for s0 in range(0, n_data, 256):
@@ -773,7 +770,7 @@ if HAS_TORCH:
                     hw_sum = torch.clamp(b_hw.sum(dim=(1, 2)), min=1.0)
                     vp_sum = torch.clamp(b_vp.sum(dim=(1, 2)), min=1.0)
 
-                    # Encode Phi_cell + PeakToken2D ONCE and reuse across K_n independent noise levels!
+                    # Encode Phi_cell and PeakToken2D once across K_n noise draws.
                     f_hi, img_tokens, img_mask = self.net.encode_image_bank(b_phi, pk_g[idx_t], pkm_g[idx_t])
 
                     loss_total = torch.tensor(0.0, device=dev)

@@ -1,12 +1,12 @@
-"""Parallel dev_train validation and precomputation for 2D cell hypotheses and 5x32x32 torus fields.
+"""Parallel dev_train evaluation and precomputation for 2D cell hypotheses and 5x32x32 torus fields.
 
-Evaluates strictly on `dev_train_ids` (`n = 2,766` from `data/splits/splits_v1.json`; `0` test and `0` audit
-records read). Quantifies:
+Evaluates on the 2,766-structure development split (`dev_train_ids` in `data/splits/splits_v1.json`)
+and computes:
   1. Joint 2D `(a, b, gamma)` hypothesis oracle recall within `{0.10, 0.05, 0.02, 0.01}` A and `|dgamma| <= 1.5 deg`.
-  2. True projected 3D fractional coordinate `(u_i, v_i)` alignment against deconvolved `Z^1.7` column
+  2. Projected 3D fractional coordinate `(u_i, v_i)` alignment against deconvolved `Z^1.7` column
      density `phi_cell[1]` and discrete subpixel `peak_tokens` on the periodic torus `[0, 1)^2`.
-  3. Wall-clock runtime and precomputed `dev_train` conditioning archive for downstream lattice-multiplicity
-     scoring, conditional flow matching, and forward-STEM refinement modules.
+  3. Wall-clock runtime and precomputed `dev_train` conditioning caches for downstream lattice-multiplicity
+     scoring, conditional flow matching, and forward-STEM refinement.
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def _eval_one_dev(args: Tuple[str, str, str, float, float, float, List[str], Lis
     sc = ContinuousTranslationScorer(img)
     hyps, p2, sc = propose_2d_lattice_hypotheses(img, comp, p2_result=p2_cached, scorer=sc, max_hypotheses=20)
 
-    # Effective un-truncated ground-truth gamma (remember `int(119.9999) == 119` in vision_dataset.py:287)
+    # Untruncated reference gamma (accounting for integer truncation of 119.9999 -> 119 and 59.9999 -> 59 in dataset captions)
     gt_g_int = int(round(gt_gamma))
     gt_g_eff = 120.0 if (gt_g_int == 119 and abs(gt_a - gt_b) <= 0.03) else (
         60.0 if (gt_g_int == 59 and abs(gt_a - gt_b) <= 0.03) else float(gt_gamma)
@@ -84,7 +84,6 @@ def _eval_one_dev(args: Tuple[str, str, str, float, float, float, List[str], Lis
         for h in hyps[:3]
     )
 
-    # Compute `5 x 32 x 32` conditioning field for BOTH top-1 prior hypothesis (`hyps[0]`) and oracle-matched hypothesis
     field_top1 = compute_cell_conditioning_field(img, hyps[0].va_rc_px, hyps[0].vb_rc_px, grid_size=32, scorer=sc)
     field_orac = (
         field_top1

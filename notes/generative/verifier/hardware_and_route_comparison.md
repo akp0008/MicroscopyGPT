@@ -27,8 +27,6 @@ Checked both environments for Gemini / Vertex AI Python SDK packages and credent
 - Installed Python SDKs: `google.genai = False`, `google.generativeai = False`, `vertexai = False`.
 - Conclusion: **Zero local Gemini API inference or fine-tuning access exists on this machine.**
 
----
-
 ## 2. Head-to-Head Generative Route Comparison
 
 We compare the two candidate generative paradigms under the challenge rules, hardware ceilings (`3.73 GiB` free Pascal FP32 VRAM, `17 GB` free disk, `72`-core Xeon CPU), foundation-model policy (no unapproved non-Gemini pretrained foundation weights), and target accuracy (`StructureMatcher` match rate $\to 100\%$, normalized `rms_dist` $< 0.05$, and generated-POSCAR lattice `a` MAE $< 0.05\text{ Å}$ / $< 0.01\text{ Å}$).
@@ -36,13 +34,11 @@ We compare the two candidate generative paradigms under the challenge rules, har
 | Dimension | Route A: Compact From-Scratch Conditional Crystal Flow / Denoising Network (`CondCrystalFlow`) + Forward-STEM Guidance | Route B: Vision-Language Model Generation (B1: Permitted Gemini VLM Route; B2: Local Open-Weight VLM QLoRA) |
 |---|---|---|
 | **Policy & Rule Compliance** | **100% compliant immediately**: trained 100% from scratch on `dev_train` (`0` external pretrained weights); genuine conditional diffusion/flow generative model reconstructing full 3D POSCARs (`AtomGen` subcategory). | **Blocked**: (B1) No Gemini API key or SDK installed locally, and cloud API calls break standalone offline `run.sh` reproducibility; (B2) Open-weight VLMs (`Qwen2-VL`, `Qwen3-VL`, `Llama-3.2-Vision`) require external pretrained weights barred by project policy without prior approval. |
-| **GPU VRAM Footprint (`3.73 GiB` ceiling)** | **`~150–450 MiB` FP32** for a `2M–8M` parameter `CondCrystalFlow` transformer at batch size `32–64` (`>8x` headroom on `Quadro P2200` in native FP32!). | **Infeasible on `Quadro P2200`**: `Qwen2-VL-2B` LoRA (`brezelstem`) required a `24 GB` RTX 4090; `Qwen3-VL-8B` LoRA (`supersonic` / `AtomGPT`) required an `80 GB` A100 / GB10. Pascal `sm_61` lacks `bf16`, Tensor Cores, and FlashAttention-2. |
+| **GPU VRAM Footprint (`3.73 GiB` ceiling)** | **`~150–450 MiB` FP32** for a `2M–8M` parameter `CondCrystalFlow` transformer at batch size `32–64` (`>8x` headroom on `Quadro P2200` in FP32). | **Infeasible on `Quadro P2200`**: `Qwen2-VL-2B` LoRA (`brezelstem`) required a `24 GB` RTX 4090; `Qwen3-VL-8B` LoRA (`supersonic` / `AtomGPT`) required an `80 GB` A100 / GB10. Pascal `sm_61` lacks `bf16`, Tensor Cores, and FlashAttention-2. |
 | **Disk Footprint (`17 GB` ceiling)** | **`< 150 MB` total** across all 5 cross-validation fold checkpoints (`5 x ~15–25 MB`) + cached conditioning tensors (`< 80 MB`). | **`5–25 GB`** for base VLM weights + tokenizer + LoRA optimizer checkpoints, risking immediate filesystem exhaustion (`97%` full). |
 | **Training & Inference Runtime** | **`~2–6 min/fold`** on Quadro P2200 FP32 (`~10–30 min` for full 5-fold CV on `2,766` crystals), plus `~0.1–0.3 s/crystal` vectorized/multi-core forward-STEM 3D refinement across 72 Xeon cores. | **Unavailable (B1)** or **`>10–30 hours` / OOM crash (B2)** on Pascal GP106 without `bf16` or FlashAttention. |
 | **3D Coordinate & Stoichiometry Precision** | **Exact continuous representation**: generates exact stoichiometric species counts $(Z_{\text{mult}} \cdot C_{\text{reduced}})$ by construction (`100%` formula validity, `100%` POSCAR parse validity) and continuous `float32`/`float64` coordinates $(u_i, v_i, \Delta z_i)$ on $\mathbb{T}^{2N} \times \mathbb{R}^N$. | **Tokenization & hallucination bottleneck**: merged VLM entries suffer `7.6–8.3%` wrong chemical formulas, `10.6–16.9%` wrong atom counts, `6.5–15.0%` `StructureMatcher` misses, and `0.15–0.34 Å` lattice-`a` MAE due to discrete text token generation. |
 | **Physics Coupling (`STEMConv` Likelihood)** | **Differentiable / continuous coupling**: $K$ flow-sampled 3D candidate structures $(Z_{\text{mult}}, a, b, c, \gamma, \{s_i, u_i, v_i, \Delta z_i\})$ are directly scored and continuously refined against the observed HAADF STEM image using actual $Z_i^{1.7}$ atomic column intensities and 3D covalent/Pauling bond priors. | Text-only autoregressive decoding cannot backpropagate forward-STEM image residuals or enforce continuous 3D bond-buckling geometry during token sampling. |
-
----
 
 ## 3. Operational Recommendation for Phase G1+
 

@@ -229,7 +229,7 @@ def hypothesis_feature_vector(
     is_edge_on_stripe: bool,
     motif_dict: Optional[Dict[str, Any]] = None,
 ) -> np.ndarray:
-    """Build leak-free feature vector for one candidate 2D cell hypothesis ``H_m``."""
+    """Build feature vector for one candidate 2D cell hypothesis ``H_m``."""
     fp = _formula_physics_summary(composition)
     fp_vec = np.array(list(fp.values()), dtype=np.float32)
     pk_vec = _peaks_summary(top1_peaks)
@@ -630,7 +630,7 @@ class ConditionalLatticeZMultModel:
         probs_h = np.exp(logits)
         probs_h /= float(np.sum(probs_h)) + 1e-12
 
-        # Batch Z_mult and c_vac inference over top candidate hypotheses (100x faster than 1-by-1!)
+        # Batch Z_mult and c_vac inference over top candidate hypotheses.
         order_h = np.argsort(-probs_h)
         sel_idxs = [int(i) for i in order_h[: max(top_k + 2, 5)]]
         fp = _formula_physics_summary(composition)

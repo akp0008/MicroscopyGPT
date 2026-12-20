@@ -345,8 +345,7 @@ class NumpyCondCrystalFlow:
             eb = (edge_x @ p[pre + "Web"] + p[pre + "beb"])[..., 0]  # (B, N, N)
             scores = np.matmul(q, np.swapaxes(k, -1, -2)) * inv_sqrt_d + eb + key_bias
             attn = _softmax_fwd(scores)  # (B, N, N)
-            # Notice sum_j attn_{ij} (edge_{ij} @ Wev) == (sum_j attn_{ij} edge_{ij}) @ Wev!
-            # Contracting edge first reduces (B, N, N, D) -> (B, N, E) @ (E, D): 12x fewer FLOPs!
+            # Contracting edge features first reduces (B, N, N, D) -> (B, N, E) @ (E, D).
             attn_edge = np.matmul(attn[:, :, None, :], edge_x).squeeze(2)  # (B, N, E)
             ctx1 = np.matmul(attn, v) + attn_edge @ p[pre + "Wev"]
             out1 = ctx1 @ p[pre + "Wo1"] + p[pre + "bo1"]
@@ -475,7 +474,7 @@ class NumpyCondCrystalFlow:
             grads[pre + "ln2_b"] += db
             dh1 = (dh2 + dh_ln2) * mask3
 
-            # 1. Edge-biased self-attention backward (using factored attn_edge @ Wev!)
+            # 1. Edge-biased self-attention backward (factored attn_edge @ Wev).
             h_in, x1, ln1_c, q, k, v, attn, attn_edge, ctx1 = bc["sa"]
             grads[pre + "Wo1"] += ctx1.reshape(BN, D).T @ dh1.reshape(BN, D)
             grads[pre + "bo1"] += np.sum(dh1, axis=(0, 1))
@@ -816,7 +815,7 @@ def _gentle_steric_projection(
                     norm = math.sqrt(dx * dx + dy * dy + ddz * ddz)
                     push = 0.55 * (d_min - norm)
                     if norm < 1e-3:
-                        # Stacked at identical (u, v): push strictly along vertical Delta_z!
+                        # Stacked at identical (u, v): separate along vertical Delta_z.
                         dz[i] -= 0.5 * d_min
                         dz[j] += 0.5 * d_min
                     else:

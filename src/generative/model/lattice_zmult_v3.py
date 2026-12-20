@@ -1,28 +1,19 @@
-"""Factor-1 v3: Dual-View Stage-0/1/2 Joint (2D Cell, Z_mult, c_vac) Generative Model.
-
-Built for Phase G2 full 3D crystal structure generation on branch ``gen-atomgen``.
-Uses ZERO ``v1.0.2`` scalar-``a`` model bundles, ZERO polymorph lookup tables, and
-ZERO reference targets at inference time; all features are live-computable strictly
-from ``(img_uint8, composition)``.
+"""Factor-1 v3: Dual-view Stage-0/1/2 joint (2D cell, Z_mult, c_vac) model.
 
 Key design elements:
   - Deduplicates near-identical ``(a, b, gamma)`` hypotheses (``|da|<=0.014 A, |db|<=0.014 A,
-    |dg|<=1.5 deg``) and strips ``grid_0p01_int_gamma`` copies before ranking, eliminating
-    duplicate cluster-mass bias while recording estimator vote count ``_votes`` and preserving
-    100.00% oracle recall <= 0.05 A.
-  - Formula-grouped Stage-0 Multi-Model L1/Quantile Ensemble (``aux_comp_a`` composition-only,
-    ``aux_hgb_a``, ``PureFloat32L1MLP`` ``aux_mlp_a``, ``aux_blend_a``, ``aux_q25/q75`` IQR,
-    ``aux_b``, ``aux_area``) trained strictly with ``GroupKFold`` by reduced formula in BOTH
-    ``rep_folds`` and ``group_folds`` so unseen-formula physics generalizes without memorization.
-  - Full 90 verified numeric ``extract_crystallographic_features`` keys + 22 per-hypothesis
-    ``annotate_candidates_with_cryst_rules`` keys + 13 signed candidate-axis x wallpaper
-    Fourier extinction / 1D marginal / glide interactions + 24 Cholesky-NNLS VarPro features
-    + 26 physical ``(H_m, Z_mult)`` descriptors + orientation-preserving ``CTX_IMG_COLS`` (48)
-    & ``CTX_COMP_COLS`` (54) + sanitized formula-blind ``OutOfFoldCompositionPriors``.
-  - Balanced Dual-View Stage-1 (4 Full + 4 Rule-Free models, HGB + PureFloat32ListwiseMLP)
-    followed by Stage-2 Competitive Reranker trained on formula-grouped inner-OOF logits,
-    Focal ``Z_mult in {1, 2, 4}`` ensemble, ``c_vac`` regressor, and chemistry-only Ridge
-    special-regime models for noise-only blank frames.
+    |dg|<=1.5 deg``) and removes ``grid_0p01_int_gamma`` copies before ranking while recording
+    estimator vote count ``_votes``.
+  - Formula-grouped Stage-0 multi-model L1/quantile ensemble (``aux_comp_a``, ``aux_hgb_a``,
+    ``PureFloat32L1MLP`` ``aux_mlp_a``, ``aux_blend_a``, ``aux_q25/q75``, ``aux_b``, ``aux_area``)
+    trained with ``GroupKFold`` by reduced formula.
+  - 90 numeric crystallographic features, 22 per-hypothesis rule features, 13 signed axis-wallpaper
+    Fourier/marginal/glide interactions, 24 Cholesky-NNLS VarPro features, 26 ``(H_m, Z_mult)``
+    packing descriptors, orientation-preserving image/composition context, and formula-grouped
+    composition priors.
+  - Dual-view Stage-1 (4 Full + 4 Rule-Free models, HGB + listwise MLP) followed by a Stage-2
+    competitive reranker on inner-OOF logits, focal ``Z_mult in {1, 2, 4}`` ensemble, ``c_vac``
+    regressor, and chemistry-only Ridge models for blank frames.
 """
 
 from __future__ import annotations
@@ -281,7 +272,7 @@ def extract_live_static_row(img_uint8: np.ndarray, composition: str) -> Dict[str
 
 
 def extract_live_factor1_bundle(img_uint8: np.ndarray, composition: str) -> Dict[str, Any]:
-    """Pure reference-free live feature extraction for one ``(img_uint8, composition)``."""
+    """Extract live Factor-1 v3 features from ``(img_uint8, composition)``."""
     from src.generative.conditioning.cell_field import (
         _prepare_image_float,
         compute_cell_conditioning_field,
@@ -340,7 +331,7 @@ def _stage0_features_v3(
     prior_vec: np.ndarray,
     cond: Dict[str, Any],
 ) -> np.ndarray:
-    """Strictly hypothesis-order-independent, rule-free Stage-0 feature vector (zero hyps[0] echo!)."""
+    """Hypothesis-order-independent, rule-free Stage-0 feature vector."""
     c_rf = _cryst_vec(cryst_dict, include_rules=False)
     pk_vec = _peaks_summary(cond.get("top1_peaks", ()))
     h_base = np.array(
@@ -470,7 +461,7 @@ def _build_image_hyp_matrices(
     r_comp = np.argsort(np.argsort(d_comp)) / max(n_h - 1, 1)
     r_hier = np.argsort(np.argsort(d_hier)) / max(n_h - 1, 1)
     r_ab = np.argsort(np.argsort(d_ab)) / max(n_h - 1, 1)
-    # Ratio to 2nd distinct mode distance from aux_blend (crucial for sqrt(2) rocksalt disambiguation!)
+    # Ratio to second distinct mode distance from aux_blend (helps disambiguate sqrt(2) cells).
     best_bl_i = int(np.argmin(d_blend))
     far_mask = np.abs(cand_a - cand_a[best_bl_i]) > 0.08
     d2_bl = float(d_blend[far_mask].min()) if np.any(far_mask) else float(d_blend.max()) + 0.5
@@ -606,7 +597,7 @@ def _build_image_hyp_matrices(
             dtype=np.float32,
         )
 
-        # Full-view-only 1-shot rule cues + explicit rule-vs-Stage0 disagreement detectors!
+        # Full-view rule cues and rule-vs-Stage0 disagreement indicators.
         rule_extras = np.array(
             [
                 prio,
@@ -904,14 +895,14 @@ class ConditionalLatticeZMultV3:
 
     def __init__(self, seed: int = 42, use_polymorph_prior: bool = False):
         self.seed = seed
-        self.use_polymorph_prior = False  # Pure zero-lookup physics & learning on BOTH schemes!
+        self.use_polymorph_prior = False  # Formula-grouped priors without polymorph lookup table.
 
         self.comp_priors: Optional[OutOfFoldCompositionPriors] = None
         self.static_cols: List[str] = []
         self.comp_only_cols: List[str] = []
         self.ctx_static_cols: List[str] = []
 
-        # Stage-0 Out-of-Formula 5-Fold Routed Ensemble (zero wrong-polymorph memorization!)
+        # Stage-0 5-fold formula-grouped routed ensemble.
         self.s0_inner_folds: List[Dict[str, Any]] = []
         self.s0_comp_a: Optional[HistGradientBoostingRegressor] = None
         self.s0_hgb_a: Optional[HistGradientBoostingRegressor] = None
@@ -1090,7 +1081,7 @@ class ConditionalLatticeZMultV3:
         tr_ids = [r["id"] for r in records]
         tr_st_df = st_idx.loc[tr_ids].reset_index()
 
-        # 1. Strictly formula-grouped nested-OOF OutOfFoldCompositionPriors (sanitized formula-blind!)
+        # 1. Formula-grouped nested-OOF composition priors.
         tr_comps = [str(r["composition"]) for r in records]
         tr_comp_dicts = tr_st_df[self.comp_only_cols].to_dict(orient="records")
         tr_metas = [
@@ -1164,7 +1155,7 @@ class ConditionalLatticeZMultV3:
         ]
         tr_key_img_maps = tr_st_df[key_img_cols].to_dict(orient="records")
 
-        # 2. Stage-0 5-Fold Out-of-Formula Ensemble (stored for exact out-of-formula inference routing!)
+        # 2. Stage-0 5-fold formula-grouped ensemble stored for out-of-formula inference routing.
         X_s0_comp = np.concatenate([comp_only_mat, prior_vecs_oof], axis=1)
         X_s0 = np.stack(
             [
@@ -1352,7 +1343,7 @@ class ConditionalLatticeZMultV3:
                 y_mx_a.append(gt_a)
                 y_mx_b.append(gt_b)
 
-        # 4. Formula-Grouped Inner 3-fold OOF Stage-1 logits -> Stage-2 Competitive Reranker!
+        # 4. Formula-grouped inner 3-fold OOF Stage-1 logits for Stage-2 reranker.
         s1_oof_logits: List[Optional[np.ndarray]] = [None] * n_rec
         for fi, (itr, iva) in enumerate(grp_inner_splits):
             Xf_tr = np.concatenate([img_full_list[j] for j in itr], axis=0)
@@ -1544,7 +1535,7 @@ class ConditionalLatticeZMultV3:
             )
 
         # Out-of-formula Stage-0 routing: if formula appeared in train_ids, route strictly to its
-        # held-out inner GroupKFold k; if unseen, average all 5 inner GroupKFold Stage-0 models!
+        # held-out inner GroupKFold k; if unseen, average all 5 inner GroupKFold Stage-0 models.
         s0_folds = getattr(self, "s0_inner_folds", None)
         if s0_folds:
             cf_str = canonical_formula_str(composition)

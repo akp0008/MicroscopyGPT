@@ -1,11 +1,10 @@
-# Phase G3 Discrete Cell Observables, Ambiguity Resolution, and Image-to-Cell Registration
+# Discrete Cell Observables, Ambiguity Resolution, and Image-to-Cell Registration
 
-**Module**: `src/generative/conditioning/cell_field_v3.py`  
-**Branch**: `gen-atomgen-v3` (`cell_field.py` and all `v1.0.2` / `v2.0.0-atomgen` files remain untouched)
+**Module**: `src/generative/conditioning/cell_field_v3.py`
 
-## 1. Training-Only Data Separation Protocol
+## 1. Evaluation Split and Input Specification
 
-All mechanism decompositions, distinguishing experiments, and precomputed caches use strictly `dev_train_ids` ($n = 2,766$) from `data/splits/splits_v1.json`. Official `test` targets ($n = 352$), official test evaluation outputs, and `audit_ids` ($n = 389$) are never read or used. At inference time, `compute_cell_conditioning_field_v3`, `extract_hypothesis_v3_observables`, `extract_image_hypotheses_v3_observables`, and `compute_atom_visibility_snr` accept only `(img_uint8, composition)` and candidate pixel basis vectors.
+Mechanism decompositions, distinguishing experiments, and precomputed caches in this note use `dev_train_ids` ($n = 2,766$) from `data/splits/splits_v1.json`. At inference time, `compute_cell_conditioning_field_v3`, `extract_hypothesis_v3_observables`, `extract_image_hypotheses_v3_observables`, and `compute_atom_visibility_snr` take `(img_uint8, composition)` and candidate pixel basis vectors.
 
 ---
 
@@ -31,25 +30,25 @@ Across all `2,766` `dev_train` crystals, the `v2` candidate-hypothesis set (`mea
 
 ## 3. Structured Hypothesis-Experiment-Decision Log
 
-### Experiment G3-E1 — Selective Large-Cell (`>= 5.75 Å`) ZNCC-Regularized Subpixel Vector Polish
+### Experiment E1 — Selective Large-Cell (`>= 5.75 Å`) ZNCC-Regularized Subpixel Vector Polish
 - **Failure Addressed**: Continuous subpixel lag estimation on large cells (`max(a, b) >= 5.75 Å`, `< 2.2` repeats across the `12.75 Å` FOV, e.g. `HfZr3Te8`, `ZrTiTe4`).
 - **Proposed Explanation**: Single-lag unnormalized MSE on `[0, 256 - T]` could suffer boundary-variance drift as the overlap window shrinks for `T >= 115 px`, which might be reduced by blending with the local 1D ZNCC parabolic apex.
 - **Distinguishing Experiment**: Evaluated continuous `max(|da|, |db|)` MAE and `0.01 Å`-rounded `|da| + |db|` MAE before vs after ZNCC-regularized subpixel vector polishing across all `n = 503` top-view `dev_train` crystals with `max(a, b) >= 5.75 Å`.
 - **Measured Result**: Existing 4-tap cubic B-spline Gauss-Newton vectors already achieve `0.004535 Å` continuous `max(|da|, |db|)` MAE (`0.003658 Å` median, `93.64% <= 0.01 Å`). Blending with the discrete-grid ZNCC apex increased continuous MAE to `0.005449 Å` (`89.26% <= 0.01 Å`) and rounded sum MAE from `0.005467 Å` to `0.006064 Å`.
 - **Decision**: **Reject** replacing cubic B-spline Gauss-Newton vectors with ZNCC post-polishing; preserve exact `v2` basis vectors unchanged.
 
-### Experiment G3-E2a — Origin-Invariant Fourier 3-Phase Invariants, Glide Parity & Peak Hessian Anisotropy for Rectangular `a <-> b` Disambiguation
+### Experiment E2a — Origin-Invariant Fourier 3-Phase Invariants, Glide Parity, and Peak Hessian Anisotropy for Rectangular `a <-> b` Disambiguation
 - **Failure Addressed**: `15` rectangular `a <-> b` axis swaps (`9.84 Å` / `36.3%` of `rep_folds` error; `10.14 Å` / `42.8%` of `group_folds` error, including `GaTe2`, `PbSe3`, `Cr3Te8Mo`, `LiSF`, `Sb4`, `P4`, `GeS`, `ZnTe2`, `GeSeI`, `AgSeI`, `HgSeI`).
 - **Proposed Explanation**: By Friedel's law (`|F(-h, -k)| = |F(h, k)|`), Fourier power ratios (`|F(1,0)| / |F(2,0)|`) are blind to polar inversion breaking and vanish identically (`0 / 0`) whenever `(0.5, 0.5)` C-centering extinguishes `(1, 0)` and `(0, 1)`. By contrast:
   1. Origin-invariant Hauptman-Karle 3-phase structure invariants $\Phi_3(\mathbf{h}_1, \mathbf{h}_2) = \arg\bigl(F(\mathbf{h}_1)F(\mathbf{h}_2)F^*(\mathbf{h}_1+\mathbf{h}_2)\bigr)$ directly detect **glide-reflection parity** ($\cos\Phi_3((1,1),(1,-1)) = -1$ for glide $u \mapsto u+\tfrac{1}{2}, v \mapsto -v$ vs $+1$ for mirror, e.g. `-1.000` vs `+0.997` on `GaTe2`) and **polar inversion breaking** ($|\sin\Phi_3| > 0$ along the polar axis vs `0` along the mirror axis, e.g. `(0.008, 0.983)` on `PbSe3` and `(0.007, 0.953)` on `Sb4`), while even-parity triplets `(2,0)+(2,0)->(4,0)` and `(1,1)+(2,0)->(3,1)` survive `(0.5, 0.5)` centering with full Bragg SNR.
   2. Isotropic Cartesian Hessian peak curvature anisotropy $(\kappa_{s_a} - \kappa_{s_b}) / (\kappa_{s_a} + \kappa_{s_b} + \epsilon)$ at `(0, 0)` distinguishes unresolved armchair pucker splitting (`Sb4`, `P4`, `GeS`) from sharp zigzag mirror columns.
-- **Distinguishing Experiment**: 5-fold out-of-formula `GroupKFold` pairwise `true vs swapped` classification across all `n = 540` anisotropic rectangular `dev_train` crystals (and the `n = 268` non-half-integer-Wyckoff symmetry-breaking subset) using strictly image-derived observables (zero formula or stoichiometry priors).
+- **Distinguishing Experiment**: 5-fold out-of-formula `GroupKFold` pairwise `true vs swapped` classification across all `n = 540` anisotropic rectangular `dev_train` crystals (and the `n = 268` non-half-integer-Wyckoff symmetry-breaking subset) using image-derived observables (no formula or stoichiometry features).
 - **Measured Result**:
   - All rectangular (`n = 540`): `v2` axial-power baseline ROC-AUC **`0.8083`** (`74.35%` accuracy) $\to$ `v3` 3-phase + glide + sublattice + Hessian observables ROC-AUC **`0.9542`** (**`89.44%`** accuracy, **`+15.09 pp`**).
   - Non-half-Wyckoff subset (`n = 268`): `v2` baseline ROC-AUC **`0.6969`** (`65.67%` accuracy) $\to$ `v3` observables ROC-AUC **`0.8906`** (**`81.34%`** accuracy, **`+15.67 pp`**).
 - **Decision**: **Adopt** all 3-phase Fourier invariants, decoupled axial-vs-off-axis glide scores, 1D dimerization/trough asymmetries, and Cartesian Hessian curvature anisotropy in `CELL_V3_OBSERVABLE_NAMES`.
 
-### Experiment G3-E2b — Sublattice Peak Ratio `I_2 / I_1` vs `(Z_2 / Z_1)^1.7`, Full-Torus `(0.5, 0.5)` Centering & Column Multiplicity for `sqrt(2)` / `2x2` Square Disambiguation
+### Experiment E2b — Sublattice Peak Ratio `I_2 / I_1` vs `(Z_2 / Z_1)^1.7`, Full-Torus `(0.5, 0.5)` Centering, and Column Multiplicity for `sqrt(2)` / `2x2` Square Disambiguation
 - **Failure Addressed**: `sqrt(2)` and `2x2` square cell ambiguities (`Ba2I2` `1.89 Å` rank-1 outlier on both CV schemes; `Ca2Mn2Sn2` `1.71 Å` rank-3 outlier on `rep_folds`).
 - **Proposed Explanation**:
   - On `Ca2Mn2Sn2` (`Z = 50, 25, 20`, predicted $(Z_2/Z_1)^{1.7} = 0.308$), the false `5.82 x 5.81 Å` conventional cell has $(0.5, 0.5)$ intensity $I_{\text{center}}/I_{00} = 0.988 \gg 0.308$, full-torus $(0.5, 0.5)$ correlation `0.98+`, odd-$(h+k)$ power fraction `< 0.01`, and `8` column peaks instead of `4`, proving $(0.5, 0.5)$ is a true lattice translation of the `4.11 x 4.11 Å` primitive cell.
@@ -58,7 +57,7 @@ Across all `2,766` `dev_train` crystals, the `v2` candidate-hypothesis set (`mea
 - **Measured Result**: `v2` repeat-$R^2$ + scale baseline ROC-AUC **`0.9281`** (`84.43%` accuracy) $\to$ `v3` sublattice $I_2/I_1$-vs-$(Z_2/Z_1)^{1.7}$ + C-centering correlation + per-hypothesis peak-count observables ROC-AUC **`0.9994`** (**`99.02%`** accuracy, **`+14.59 pp`**).
 - **Decision**: **Adopt** `v3_c_center_corr`, `v3_odd_hk_power_frac`, `v3_I_center_rel`, `v3_I_edge_{u,v}_rel`, `v3_obs_i2_i1`, `v3_sublat_i2_z2_diff`, `v3_center_lattice_excess`, and per-hypothesis `v3_n_{primary,total}_pks` in `CELL_V3_OBSERVABLE_NAMES`.
 
-### Experiment G3-E3 — Image-to-Cell Registration Stratification, Light-Element Visibility Limits & `Phi_cell_v3` Residual Map
+### Experiment E3 — Image-to-Cell Registration Stratification, Light-Element Visibility Limits, and `Phi_cell_v3` Residual Map
 - **Failure Addressed**: Weak secondary and light-element (`Z <= 9`) column masking in the Lorentzian tails of heavy primary peaks, origin-choice ambiguity among equal-$Z$ Wyckoff columns, and noise-fitting of invisible `H/Li/B/C/N/O` sites during refinement.
 - **Proposed Explanation**: Subtracting dominant primary columns (`rho_z17_rel >= 0.45`) at their exact subpixel log-quadratic coordinates via spectral PSF shifting isolates secondary medium/light columns in `phi_cell_v3[2]` (`residual_secondary`), while radiometric visibility plateaus where $(Z_i / Z_{\max})^{1.7}$ falls below the repeat-folded torus noise floor ($\sigma_{\text{torus}} \approx 0.022\text{--}0.030$).
 - **Distinguishing Experiment**: Measured subpixel peak-token registration distance (Å) and torus channel response across all `13,872` atomic sites in top-view `dev_train` crystals stratified by atomic number $Z$, host $Z_{\max}$, and heavy-atom co-columnarity.
@@ -79,7 +78,7 @@ Across all `2,766` `dev_train` crystals, the `v2` candidate-hypothesis set (`mea
 
 ## 4. API & Precomputed `dev_train` Cache Summary
 
-- **Live Reference-Free Callables (`src/generative/conditioning/cell_field_v3.py`)**:
+- **Inference Callables (`src/generative/conditioning/cell_field_v3.py`)**:
   * `compute_cell_conditioning_field_v3(img_uint8, va_rc_px, vb_rc_px, composition="", grid_size=32)` $\to$ `CellFieldConditioningV3` (`phi_cell_v3` shape `(8, 32, 32)`, `.phi_cell_compat5` shape `(5, 32, 32)`, `peak_tokens_v3`, `observables`, `wyckoff_inversion_sym`, `folded_noise_floor`).
   * `extract_image_hypotheses_v3_observables(img_uint8, composition, hypotheses=...)` $\to$ `(N_hyps, 39)` `float32` matrix of `CELL_V3_OBSERVABLE_NAMES` + primary `CellFieldConditioningV3` + `visibility_info`.
   * `compute_atom_visibility_snr(composition, folded_noise_floor=..., species_list=...)` $\to$ per-element and per-site `visibility_snr` and smooth `stem_inplane_weight` in `[0.02, 1.0]`.

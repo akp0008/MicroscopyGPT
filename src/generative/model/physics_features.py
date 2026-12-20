@@ -1,7 +1,6 @@
 """Atomic physics tables, oblique periodic geometry, and toroidal OT utilities.
 
-All routines are deterministic, pure NumPy/SciPy/ASE, leak-free, and strictly
-independent of record identifiers or test targets.
+All routines are deterministic and implemented in NumPy, SciPy, and ASE.
 """
 
 from __future__ import annotations

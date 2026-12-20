@@ -1,30 +1,19 @@
-"""Factor-1 v2: Dual-View Formula-Grouped Joint (Cell, Z_mult, c_vac) Generative Model.
+"""Factor-1 v2: Dual-view formula-grouped joint (Cell, Z_mult, c_vac) model.
 
-Phase G2 upgrades over v1 (`lattice_zmult_model.py`):
-  1. Integrates per-hypothesis 4-quadrant Cholesky-NNLS VarPro forward-STEM
-     features (`VARPRO_FEATURE_NAMES`, 24 features: `fwd_rmse`, `cal_rmse`,
-     `xpred_r2`, `bic_score`, `n_active_cols`, `weak_z_snr`, and intra-image
-     deltas/ranks) from `src.generative.refinement.hypothesis_varpro`.
-  2. Formula-grouped (`GroupKFold` by canonical reduced formula) Stage-0
-     rule-free auxiliary continuous regressors predicting chemistry+image
-     expected `(a, b, cell_area)` without target leakage.
-  3. Dual-View Stage-1 listwise hypothesis scorer combining:
-       - View A (Full Physics + Crystallography View): all geometry, VarPro,
-         wallpaper 2D FFT glide-extinctions & 1D marginal trough asymmetries,
-         candidate-axis x wallpaper interactions, `Z_mult` covalent packing
-         compatibility, Stage-0 auxiliary deviations, and motif indicators.
-       - View B (Rule-Free Physics View): masks 1-shot binary prototype flags
-         and `prior_priority`, scoring purely from continuous geometry, VarPro
-         likelihood, wallpaper FFT/marginal signals, and chemistry.
-       - Continuous negative-log-error regressor with focal `2x2` / `Z_mult=4`
-         sample weighting.
+Key components extending v1 (`lattice_zmult_model.py`):
+  1. Per-hypothesis 4-quadrant Cholesky-NNLS VarPro forward-STEM features
+     (`VARPRO_FEATURE_NAMES`, 24 features: `fwd_rmse`, `cal_rmse`, `xpred_r2`,
+     `bic_score`, `n_active_cols`, `weak_z_snr`, and intra-image deltas/ranks).
+  2. Formula-grouped (`GroupKFold` by reduced formula) Stage-0 continuous
+     regressors predicting expected `(a, b, cell_area)` from chemistry and image.
+  3. Dual-view Stage-1 listwise hypothesis scorer combining a full-feature view,
+     a rule-free physics view, and a continuous negative-log-error regressor with
+     focal `2x2` / `Z_mult=4` weighting.
   4. Class-balanced focal `Z_mult in {1, 2, 4}` classifier (`w_z4 = 5.0`,
-     `min_samples_leaf = 5`) using VarPro `n_active_cols / (Z * n_vis_red)`
-     and covalent-packing compatibility from `zmult_and_layer_priors` (if
-     installed) to resolve `2x2` supercell and `Z=1 <-> Z=2` ambiguities.
-  5. Dedicated fold-strict Ridge covalent-radius cell generator for low-signal
-     blank frames (`is_low_signal == True`) and edge-on 1D stripes, plus
-     gating off `edge_on_*` hypotheses on normal top-view 2D frames.
+     `min_samples_leaf = 5`) using VarPro active-column counts and covalent-packing
+     compatibility from `zmult_and_layer_priors`.
+  5. Fold-trained Ridge covalent-radius cell fallback for low-signal blank frames
+     and edge-on 1D stripes, with `edge_on_*` hypotheses gated off on top-view frames.
   6. `0.01 A` grid and integer-`gamma` decoding for high-confidence cells.
 """
 
@@ -260,7 +249,7 @@ def _hypothesis_features_v2(
     vp_col_ratio_z2 = n_active_cols / (2.0 * n_vis_red)
     vp_col_ratio_z4 = n_active_cols / (4.0 * n_vis_red)
 
-    # Wallpaper 2D FFT & 1D marginal trough asymmetry interactions with candidate axis orientation!
+    # Wallpaper 2D FFT and 1D marginal trough asymmetry interactions with candidate axis orientation.
     mot = motif_dict or {}
     wp_fft_asym = float(mot.get("wp_fft_asym_uv", 0.0) or 0.0)
     wp_marg_asym = float(mot.get("wp_marg_asym_uv", 0.0) or 0.0)
@@ -462,7 +451,7 @@ def _zmult_features_v2(
 
 
 class ConditionalLatticeZMultV2:
-    """Phase G2 Dual-View Formula-Grouped Joint ``(H_m, Z_mult, c_vac)`` Model."""
+    """Dual-view formula-grouped joint ``(H_m, Z_mult, c_vac)`` model."""
 
     def __init__(self, seed: int = 42, zmult_compat_fn: Optional[Any] = None):
         self.seed = seed
@@ -527,7 +516,7 @@ class ConditionalLatticeZMultV2:
         )
         groups = np.array([_canonical_formula_key(r["composition"]) for r in records])
 
-        # Stage-0 inner GroupKFold OOF predictions (zero formula leakage into Stage-1!)
+        # Stage-0 inner GroupKFold out-of-formula predictions for Stage-1 training.
         gkf = GroupKFold(n_splits=5)
         oof_a = np.zeros(n_rec, dtype=np.float32)
         oof_b = np.zeros(n_rec, dtype=np.float32)
@@ -603,7 +592,7 @@ class ConditionalLatticeZMultV2:
             if best_err <= 0.12:
                 n_oracle_hits += 1
 
-            # Upweight rare Z_mult=4 / 2x2 supercells and anisotropic a!=b cells in hypothesis scoring!
+            # Upweight rare Z_mult=4 / 2x2 supercells and anisotropic a!=b cells.
             rec_w = 3.0 if gt_zm == 4 else (1.5 if abs(gt_a - gt_b) > 0.05 else 1.0)
 
             for r_i, (h, err) in enumerate(zip(hyps, errs)):
@@ -678,7 +667,7 @@ class ConditionalLatticeZMultV2:
             l2_regularization=1.5, random_state=self.seed + 404,
         ).fit(X_rf_arr, y_nle_arr, sample_weight=w_hyp_arr)
 
-        # Focal class-balanced Z_mult ensemble (small min_samples_leaf=5 so Z_mult=4 splits cleanly!)
+        # Focal class-balanced Z_mult ensemble (min_samples_leaf=5 for rare Z_mult=4).
         X_zm_arr = np.asarray(X_zm, dtype=np.float32)
         y_zm_arr = np.asarray(y_zm, dtype=np.int32)
         w_zm_arr = np.asarray(w_zm, dtype=np.float32)

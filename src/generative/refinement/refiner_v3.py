@@ -42,8 +42,7 @@ Implements three physics-based components for full-3D STEM crystal structure gen
      column-contrast residual, Bragg extinction, and odd-glide Fourier residual
      features.
 
-Strictly read-only with respect to frozen baseline modules; 100%
-reference-structure-free; pure NumPy/SciPy.
+Implemented in NumPy/SciPy.
 """
 
 from __future__ import annotations
@@ -57,7 +56,6 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 import numpy as np
 from scipy.optimize import minimize
 
-# Read-only imports from existing modules
 from src.crystallography.motif_and_rules import _ANION_SET
 from src.generative.conditioning.cell_field import compute_cell_conditioning_field
 from src.generative.conditioning.cell_field_v3 import compute_atom_visibility_snr
@@ -1870,7 +1868,7 @@ def select_and_refine_multimode_v3(
     if not cand_list:
         return []
 
-    # Gate OFF multi-cell hypothesis switching when 2D top-view periodicity is absent
+    # Disable multi-cell hypothesis switching when 2D top-view periodicity is absent
     if not ctx.has_2d_stem_signal:
         best_prior_cand = max(cand_list, key=lambda x: x.prior_logp)
         top_key = _candidate_cell_key(best_prior_cand)
@@ -1987,10 +1985,10 @@ def compare_competing_cells_with_3d_render(
 
     Designed for resolving ambiguous top-2 / top-K cell hypotheses (rectangular
     ``a <-> b`` swaps, ``1x1`` vs ``sqrt(2)`` centered cells, ``Z_mult=1/2/4``)
-    strictly from ``(img_uint8, composition, top_proposals)`` with zero reference
-    structures. Combines exact 3D STEM likelihood with a BIC atom-complexity term,
-    covalent packing compatibility, and Bragg superlattice null-signal penalty so
-    over-parameterized supercells cannot win solely by doubling degrees of freedom.
+    from ``(img_uint8, composition, top_proposals)``. Combines 3D STEM likelihood
+    with a BIC atom-complexity term, covalent packing compatibility, and Bragg
+    superlattice null-signal penalty so over-parameterized supercells cannot win
+    solely by doubling degrees of freedom.
 
     Returns:
         Dictionary containing ``has_2d_stem_signal``, ``winner_idx``,

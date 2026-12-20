@@ -1,4 +1,4 @@
-"""Physics-faithful full-3D forward-STEM likelihood scoring, hypothesis VarPro, and joint crystal refinement.
+"""Full-3D forward-STEM likelihood scoring, hypothesis variable projection, and crystal refinement.
 
 Public API:
   - ``score_hypotheses_varpro``, ``detect_low_signal_and_edge_on_stripe``,

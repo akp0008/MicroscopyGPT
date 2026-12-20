@@ -1,20 +1,19 @@
-"""Independent Phase G3 10-fold (rep_folds + group_folds) verification driver.
+"""10-fold out-of-fold (`rep_folds` + `group_folds`) verification script (`CondCrystalFlowV3`).
 
-Executes in parallel across CPU workers:
-1. Preservation and git hygiene audit against frozen v1.0.2 and v2.0.0-atomgen refs,
-   plus verification of all 10 Phase G3 fold checkpoints.
-2. Extended static AST, strict prose/path hygiene, and live monkey-patched
-   StrictInputOnlyRecord runtime purity audit covering all Phase G3 modules
-   (cell_field_v3, wyckoff_and_prototypes_v3, refiner_v3, column_mode_flow_v3,
-   cell_arbiters_v4, lattice_zmult_v4, pipeline_v3).
-3. Split integrity, zero audit/test leakage, unseen-formula group_folds check,
-   and WyckoffPrototypeBankV3 zero-formula-memorization inspection.
-4. Official pymatgen StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3) evaluation
-   across all 8 full-2,766 OOF prediction files (rep_folds and group_folds x
-   {raw_nopush, flow_only_refv3, joint_refv3, dualpool_refv3} = 22,128 generated
-   3D crystal structures), POSCAR-to-atomgen_7 self-consistency, zero in-plane
-   lattice drift, and 7-archive packaging validation.
-5. Fair neural generator contribution comparison and fold-by-fold stability check.
+Runs across CPU workers:
+1. SHA-256 and git-tag preservation checks for `v1.0.2` and `v2.0.0-atomgen`, plus
+   checkpoint parameter and loss summaries across all 10 folds.
+2. Static AST, repository path/prose checks, and `StrictInputOnlyRecord` runtime
+   execution across `cell_field_v3`, `wyckoff_and_prototypes_v3`, `refiner_v3`,
+   `column_mode_flow_v3`, `cell_arbiters_v4`, `lattice_zmult_v4`, and `pipeline_v3`.
+3. Split-disjointness checks (`dev_train_ids` vs `audit_ids`), formula-disjointness
+   checks across `group_folds`, and serialized `WyckoffPrototypeBankV3` inspection
+   confirming templates store no validation formula strings.
+4. `pymatgen` `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)` evaluation across
+   the eight 2,766-structure OOF prediction files (`rep_folds` and `group_folds` across
+   `{raw_nopush, flow_only_refv3, joint_refv3, dualpool_refv3}`), POSCAR-to-scalar
+   consistency, in-plane lattice drift checks, and 7-archive packaging validation.
+5. Per-fold comparison between `flow_only_refv3` and `dualpool_refv3`.
 """
 
 from __future__ import annotations
@@ -117,7 +116,7 @@ def _eval_one_job(task: Tuple[str, str, str, str]) -> Tuple[str, str, Dict[str, 
     zmult4_exact = sum(1 for r in zmult4_recs if int(r.get("pred_z_mult") or -1) == 4)
     zmult4_matched = sum(1 for r in zmult4_recs if bool(r["matched"]))
 
-    # Error-mechanism buckets on lattice a
+    # Lattice-a error intervals
     exact_0p00 = sum(1 for r in recs if float(r.get("err_a", 0.0)) <= 1e-6)
     sub_0p01 = sum(1 for r in recs if 1e-6 < float(r.get("err_a", 0.0)) <= 0.01 + 1e-9)
     mid_0p01_0p05 = sum(1 for r in recs if 0.01 + 1e-9 < float(r.get("err_a", 0.0)) <= 0.05 + 1e-9)
@@ -125,7 +124,7 @@ def _eval_one_job(task: Tuple[str, str, str, str]) -> Tuple[str, str, Dict[str, 
     tail_sum_A = sum(float(r.get("err_a", 0.0)) for r in recs if float(r.get("err_a", 0.0)) > 0.05 + 1e-9)
     total_sum_A = sum(float(r.get("err_a", 0.0)) for r in recs)
 
-    # Check row-by-row atomgen_7 vs parsed POSCAR consistency across all 2,766 lines
+    # Row-by-row atomgen_7 vs parsed POSCAR consistency check
     max_self_diff = {k: 0.0 for k in LATTICE_KEYS}
     stem_mismatch_count = 0
     rows_by_id: Dict[str, Dict[str, Any]] = {}
@@ -245,7 +244,7 @@ def _verify_preservation_and_checkpoints() -> Dict[str, Any]:
                 }
             )
 
-    # Check live submission scripts status (whether still wired to v2 vs v3 bundle)
+    # Check whether predict_generative_submission.py targets the v2 or v3 bundle
     pred_sub_src = (REPO_ROOT / "scripts/generative/predict_generative_submission.py").read_text(encoding="utf-8")
     live_sub_still_v2 = "condcrystalflow_v2_bundle" in pred_sub_src and "pipeline_v3" not in pred_sub_src
 
@@ -274,7 +273,7 @@ def _run_extended_v3_purity_and_hygiene_audit() -> Dict[str, Any]:
         out_json=str(REPO_ROOT / "notes/generative/verifier/inference_purity_audit_g3.json")
     )
 
-    # Extended prose and local user-path scan across all generative .py and .md files
+    # Scan generative .py and .md files for internal handles or local user paths
     py_files = sorted(
         glob.glob(str(REPO_ROOT / "src" / "generative" / "**" / "*.py"), recursive=True)
         + glob.glob(str(REPO_ROOT / "scripts" / "generative" / "**" / "*.py"), recursive=True)
@@ -303,7 +302,7 @@ def _run_extended_v3_purity_and_hygiene_audit() -> Dict[str, Any]:
             if local_prefix in ln:
                 local_path_hits.append({"file": rel, "line": idx_ln, "snippet": ln.strip()[:120]})
 
-    # Live runtime monkey-patched v3 pipeline purity execution on StrictInputOnlyRecord
+    # Runtime v3 pipeline check with load_train_records blocked and StrictInputOnlyRecord inputs
     import src.data_interface.loader as loader_mod
     from src.generative.conditioning import extract_generative_conditioning, propose_2d_lattice_hypotheses
     from src.generative.conditioning.cell_field_v3 import (
@@ -504,7 +503,7 @@ def _audit_splits_and_formula_blindness() -> Dict[str, Any]:
     all_train = {r.id: r for r in load_train_records()}
     assert len(dev_set & audit_set) == 0
 
-    # Check all 8 jsonl files cover exact dev_train_ids with zero audit/test IDs
+    # Verify all 8 JSONL files match dev_train_ids
     jsonl_id_checks: Dict[str, bool] = {}
     for scheme, pol, rel in EVAL_JOBS:
         ids_seen = []
@@ -516,7 +515,7 @@ def _audit_splits_and_formula_blindness() -> Dict[str, Any]:
             len(ids_seen) == 2766 and set(ids_seen) == dev_set and len(set(ids_seen) & audit_set) == 0
         )
 
-    # Check unseen formula strictness on group_folds
+    # Verify formula disjointness across group_folds
     group_fold_formula_overlaps: Dict[str, int] = {}
     for fi in range(5):
         v_ids = set(splits["group_folds"][f"fold_{fi}"])
@@ -525,7 +524,7 @@ def _audit_splits_and_formula_blindness() -> Dict[str, Any]:
         t_forms = {canonical_formula_str(all_train[rid].composition) for rid in t_ids}
         group_fold_formula_overlaps[f"fold_{fi}"] = len(v_forms & t_forms)
 
-    # Inspect fitted WyckoffPrototypeBankV3 on group_folds fold_0 train_ids to verify zero formula strings stored
+    # Verify serialized WyckoffPrototypeBankV3 contains no validation formula strings
     f0_val = set(splits["group_folds"]["fold_0"])
     f0_train_recs = [
         {
@@ -591,7 +590,7 @@ def _verify_zero_drift_inplane(rel_raw: str, rel_ref: str) -> Dict[str, Any]:
 
 
 def _audit_nested_cv_threshold_stability() -> Dict[str, Any]:
-    """Check whether C4/C5/DualPool global scalar hyperparameter choices overfit across the 5 folds."""
+    """Compare per-fold match rates and matched RMSD between `dualpool_refv3` and `flow_only_refv3`."""
     g3_sum = json.loads((REPO_ROOT / "src/generative/model/outputs/g3_10fold_oof_summary.json").read_text(encoding="utf-8"))
     out: Dict[str, Any] = {}
     for scheme in ("rep_folds", "group_folds"):

@@ -1,13 +1,13 @@
-# Phase G2 Full 10-Fold Generative Crystal Reconstruction Report (`Factor-1 v3` + `CondCrystalFlowV2`)
+# CondCrystalFlowV2 (`v2.0.0-atomgen`) Full 10-Fold OOF Report (`Factor-1 v3` + `CondCrystalFlowV2`)
 
 ## 1. Executive Summary and Scientific Protocol
 
-Phase G2 scales the standalone, self-consistent 3D crystal structure generation pipeline (`AtomGen` 7-archive framework: 3D POSCAR + all six lattice parameters `a, b, c, alpha, beta, gamma`) across **all 10 locked cross-validation folds** (`5 rep_folds` + `5 group_folds`, `n = 2,766` out-of-fold crystals per scheme, `5,532` total OOF 3D crystal reconstructions evaluated with official `pymatgen` `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)`).
+This report documents the `v2.0.0-atomgen` 3D crystal structure generation pipeline (`AtomGen` 7-archive framework: 3D POSCAR + all six lattice parameters `a, b, c, alpha, beta, gamma`) across all 10 cross-validation folds (`5 rep_folds` + `5 group_folds`, `n = 2,766` out-of-fold crystals per scheme, `5,532` total OOF 3D reconstructions evaluated with `pymatgen` `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)`).
 
-### 1.1 Split-History Disclosure and Zero-Leakage Guarantee
+### 1.1 Split-History Disclosure and Data Separation
 In accordance with [split_history_and_protocol.md](../../../notes/generative/verifier/split_history_and_protocol.md):
-- All model architecture decisions, feature engineering, training, hyperparameter tuning, and controlled policy selection in Phase G2 were executed **strictly inside `dev_train_ids` (`n = 2,766`)** using the locked folds in [splits_v1.json](../../../data/splits/splits_v1.json).
-- **Split exposure history**: Scalar lattice parameter `a` on `audit_ids` (`n = 389`) and the official `test` split (`n = 352`) was evaluated once post-freeze during the earlier `v1.0.2` scalar study (`master` commit `77097b9a9360737e5ada0f554ae020dc277bb5f5`). Neither partition is described as untouched in this report. Official test targets were never read, inspected, or evaluated during Phase G2.
+- All model architecture decisions, feature engineering, training, hyperparameter tuning, and policy selection for `v2.0.0-atomgen` were executed inside `dev_train_ids` (`n = 2,766`) using the locked folds in [splits_v1.json](../../../data/splits/splits_v1.json).
+- **Split exposure history**: Scalar lattice parameter `a` on `audit_ids` (`n = 389`) and the official `test` split (`n = 352`) was evaluated once post-freeze during the earlier `v1.0.2` scalar study (`master` commit `77097b9a9360737e5ada0f554ae020dc277bb5f5`). Neither partition is described as untouched in this report. Official test targets were not read or evaluated during `v2.0.0-atomgen` development.
 - **No external pretrained weights or scalar bundles**: Zero external pretrained foundation models were used, and zero `v1.0.2` scalar-`a` bundles (`phase3_model_bundle.pkl`) or polymorph lookup tables were loaded. All neural weights (`CondCrystalFlowV2Net`, `1,990,627` FP32 parameters) and tabular/MLP Factor-1 models were trained strictly from scratch inside each training fold.
 - **Self-consistency**: All seven target outputs (3D POSCAR string and scalar `a, b, c, alpha, beta, gamma`) are extracted directly from the generated 3D crystal structure (`rebuild.py`-compatible format).
 - **Reporting scope**: All metrics below are `dev_train` out-of-fold cross-validation results and are **not** claimed as head-to-head comparisons against external benchmark scores on the 352-sample official test split. Alongside the official `rebuild.py` metrics (matched normalized `rms_dist`, matched Cartesian RMSD in Å, and lattice parameter MAEs), we also report `penalized_rms_dist` (`unmatched = 1.0`) explicitly as an **additional internal diagnostic** (non-leaderboard).
@@ -35,10 +35,10 @@ In accordance with [split_history_and_protocol.md](../../../notes/generative/ver
 
 ---
 
-## 2. Phase G2 Architecture Upgrades
+## 2. Architecture Upgrades over v1
 
-### 2.1 Factor 1 v3: Standalone Joint 2D Lattice, Multiplicity & Vacuum Model ([lattice_zmult_v3.py](../../../src/generative/model/lattice_zmult_v3.py))
-Upgraded from Phase G1's single-stage Factor 1 (`a MAE = 0.0572 Å`, `Z_mult = 97.66%` on Fold 0) to a fully standalone, leak-free Factor-1 v3 predictor (`use_polymorph_prior=False`, zero `v1.0.2` scalar bundles):
+### 2.1 Factor 1 v3: Joint 2D Lattice, Multiplicity & Vacuum Model ([lattice_zmult_v3.py](../../../src/generative/model/lattice_zmult_v3.py))
+Upgraded from the v1 single-stage Factor 1 (`a MAE = 0.0572 Å`, `Z_mult = 97.66%` on Fold 0) to a standalone Factor-1 v3 predictor (`use_polymorph_prior=False`, no `v1.0.2` scalar bundles):
 1. **Deduplicated Physical Candidate Space**: Filters noisy `grid_0p01_int_gamma` grid echoes and clusters near-identical 2D lattice hypotheses within `0.012 Å`, preserving the highest-NCC physical representative along with cluster vote count `_votes` and exact mechanism flags.
 2. **Formula-Grouped Out-of-Fold Stage-0 Routing (`s0_inner_folds`)**: Uses 5-fold `GroupKFold` over reduced chemical formulas inside each training fold to fit formula-blind Stage-0 auxiliary priors (`aux_comp_a`, `aux_hgb_a`, `PureFloat32L1MLP` neural prior, `q25`/`q75` quantiles, `b`, and cell area) without any top-candidate echo or `k-NN d1 = 0` same-formula memorization.
 3. **Full Crystallographic & Forward-Physics Feature Bank**: Combines all `90` verified numeric keys from `extract_crystallographic_features`, `22` symmetry/rule descriptors from `annotate_candidates_with_cryst_rules`, `13` signed candidate-axis × wallpaper FFT/marginal/glide alignment features, `24` Cholesky-NNLS VarPro residual features, `26` `extract_hypothesis_zmult_features` packing-fraction and sublattice descriptors, `48` global image descriptors, `54` composition physics descriptors, and `22` sanitized formula-blind `OutOfFoldCompositionPriors`.
@@ -77,7 +77,7 @@ Evaluated via [eval_factor1_10fold.py](../../../scripts/generative/eval_factor1_
 | `oracle_miss` (not in candidates) | `0` | `0.0000 Å` (`+0.00000 Å`) | `0.0000 Å` (`+0.00000 Å`) |
 | **Total (`dev_train`)** | **`2,766`** | **`0.00980 Å`** | **`0.00858 Å`** |
 
-Notice that `group_folds` (100% unseen reduced chemical formulas in every validation fold) achieves an even lower `a` MAE (`0.00858 Å` vs `0.00980 Å`) and higher `Z_mult` exact rate (`99.35%` vs `99.24%`) than `rep_folds`, confirming strong out-of-composition generalization with zero formula memorization.
+Notice that `group_folds` (100% unseen reduced chemical formulas in every validation fold) achieves an even lower `a` MAE (`0.00858 Å` vs `0.00980 Å`) and higher `Z_mult` exact rate (`99.35%` vs `99.24%`) than `rep_folds`, confirming generalization to unseen chemical formulas.
 
 ---
 
@@ -128,11 +128,11 @@ We tested three strictly controlled inference policies on the exact same Factor-
 | **352-Test-Equiv `a` Total AE (strict `< 3.5024 Å`)** | `3.0186 Å` (PASS) | **`3.0186 Å` (PASS)** | `3.1611 Å` (PASS) |
 | **Generated-POSCAR `b` / `c` / `gamma` MAE** | `0.01959 Å` / `0.4689 Å` / `0.473°` | **`0.01959 Å`** / `0.5725 Å` / **`0.473°`** | `0.02251 Å` / `0.5751 Å` / `0.505°` |
 
-### 4.3 Frozen Policy Decision Verdict
-Strictly on the full 10-fold OOF evidence above, **`FIXED-CELL REFINED` is frozen as the final Phase G2 policy**:
-1. **Decisive win over `RAW`**: Slashes covalent overlap **`51x`** on `rep_folds` (`51.45% -> 1.01%`) and **`72x`** on `group_folds` (`51.70% -> 0.72%`), raises full physical validity from `~48.4%` to **`98.99%` / `99.28%`**, achieves `100.00%` steric validity across all `5,532` OOF structures, reduces official matched `rms_dist` by **`-17.9%`** (`rep_folds`) and **`-17.1%`** (`group_folds`), quadruples the fraction of sub-`0.10 Å` Cartesian reconstructions (`4.00% -> 16.24%` and `3.51% -> 15.47%`), and introduces **`0.00000 Å`** drift on `(a, b, gamma)`.
-2. **Decisive win over `GATED-SWITCH REFINED`**: Allowing rank-0/rank-1 cell switching degrades `a` MAE on **both** validation schemes (`0.00980 -> 0.00987 Å` on `rep_folds`; `0.00858 -> 0.00898 Å` on `group_folds`), degrades `b` MAE (`0.02134 -> 0.02216 Å` and `0.01959 -> 0.02251 Å`), and loses `-2` matched structures on `group_folds` (`95.81% -> 95.73%`), because Factor-1 v3's ensemble already outranks the approximate forward-STEM energy on borderline cell switches.
-3. **Diagnostic Note on `c` MAE (`0.46 -> 0.58 Å` under refinement)**: `structure_refiner.py`'s `update_c_vacuum=True` resets cell height using a fixed nominal vacuum heuristic rather than Factor-1 v3's learned crystal-specific `c_vac` predictor (`MAE = 0.28 Å`). Passing Factor-1's predicted `c_vac` directly into fixed-cell refinement (`update_c_vacuum=False` or target-anchored vacuum) is a zero-risk Phase G3 fix.
+### 4.3 Frozen Policy Decision
+Based on the full 10-fold OOF evidence above, `FIXED-CELL REFINED` was selected as the `v2.0.0-atomgen` policy:
+1. **Improvement over `RAW`**: Reduces covalent overlap `51x` on `rep_folds` (`51.45% -> 1.01%`) and `72x` on `group_folds` (`51.70% -> 0.72%`), raises full physical validity from `~48.4%` to `98.99%` / `99.28%`, achieves `100.00%` steric validity across all `5,532` OOF structures, reduces official matched `rms_dist` by `-17.9%` (`rep_folds`) and `-17.1%` (`group_folds`), quadruples the fraction of sub-`0.10 Å` Cartesian reconstructions (`4.00% -> 16.24%` and `3.51% -> 15.47%`), and introduces `0.00000 Å` drift on `(a, b, gamma)`.
+2. **Comparison with `GATED-SWITCH REFINED`**: Allowing rank-0/rank-1 cell switching degrades `a` MAE on both validation schemes (`0.00980 -> 0.00987 Å` on `rep_folds`; `0.00858 -> 0.00898 Å` on `group_folds`), degrades `b` MAE (`0.02134 -> 0.02216 Å` and `0.01959 -> 0.02251 Å`), and loses `-2` matched structures on `group_folds` (`95.81% -> 95.73%`), because Factor-1 v3's ensemble already outranks the approximate forward-STEM energy on borderline cell switches.
+3. **Diagnostic Note on `c` MAE (`0.46 -> 0.58 Å` under refinement)**: `structure_refiner.py`'s `update_c_vacuum=True` resets cell height using a fixed nominal vacuum heuristic rather than Factor-1 v3's learned crystal-specific `c_vac` predictor (`MAE = 0.28 Å`). Passing Factor-1's predicted `c_vac` directly into fixed-cell refinement (`update_c_vacuum=False` or target-anchored vacuum) is a direct target for `v3`.
 
 ---
 
@@ -175,20 +175,20 @@ To verify that the trained 3D conditional flow transformer (`CondCrystalFlowV2`)
 2. **Honest Analysis of Image Conditioning (`Ablation 3` vs `Ablation 4`)**: On unrefined single-draw `RAW` output, the chemistry-only flow (`Ablation 3`) already achieves `96.22%` match rate and `0.2172` mean `rms_dist` because the Factor-1 v3 `(a, b, gamma, Z_mult)` lattice cell + Pauling sublayer priors strongly constrain high-symmetry 2D crystal prototypes up to `StructureMatcher(stol=0.5)` tolerances. However, `Ablation 3` places almost **zero** structures to high precision (`<= 0.10 Å` Cartesian RMSD = **`0.19%`**, `<= 0.25 Å` = **`1.87%`**) and suffers `56.47%` covalent overlap and `0.5166 Å` `c` MAE. Adding full `Phi_cell + PeakToken2D` image conditioning (`Ablation 4`) boosts sub-`0.10 Å` Cartesian precision **`22.5x`** (`0.19% -> 4.28%`), boosts sub-`0.25 Å` precision **`4.3x`** (`1.87% -> 8.01%`), lowers `RAW` overlap (`-4.67 pp`), sharpens `c` MAE (`0.5166 -> 0.4425 Å`), adds `+2` matches, and anchors atoms in the STEM column frame required for `FIXED-CELL REFINED` (`rms_dist 0.2320 -> 0.1946`, `<= 0.25 Å -> 25.19%`, overlap `-> 1.44%`).
 3. **Why G1 Fold 0 Achieved Lower `rms_dist` (`0.1456`) Than G2 Fold 0 (`0.1946`) — Exact Training-Budget Diagnosis**:
 
-| Fold-0 Comparison (`rep_folds` Fold 0, `n = 556`) | Phase G1 Fold-0 (`REFINED`) | Phase G2 Fold-0 (`FIXED-CELL REFINED`) | Diagnostic Interpretation |
+| Fold-0 Comparison (`rep_folds` Fold 0, `n = 556`) | v1 Fold-0 (`REFINED`) | v2 Fold-0 (`FIXED-CELL REFINED`) | Diagnostic Interpretation |
 |---|---:|---:|---|
-| **Optimizer Budget / Final OT-CFM Loss** | `20,700` steps (`B=32, 300 ep`) / **`0.1294`** | `6,300` steps (`B=64, 180 ep`) / `0.2036` | G2 ran all 10 folds at **`3.3x` fewer steps/fold** |
-| **Generated-POSCAR `a` MAE (`Å`)** | `0.05721` | **`0.00982`** (**`5.8x` better**) | Factor-1 v3 + zero-drift lock |
+| **Optimizer Budget / Final OT-CFM Loss** | `20,700` steps (`B=32, 300 ep`) / **`0.1294`** | `6,300` steps (`B=64, 180 ep`) / `0.2036` | v2 ran all 10 folds at `3.3x` fewer steps/fold |
+| **Generated-POSCAR `a` MAE (`Å`)** | `0.05721` | **`0.00982`** (`5.8x` lower) | Factor-1 v3 + fixed-cell lock |
 | **Generated-POSCAR `b` / `gamma` MAE** | `0.05984 Å` / `0.642°` | **`0.02045 Å`** / **`0.318°`** (`2.9x`/`2.0x`) | Factor-1 v3 |
 | **Exact `Z_mult` / `Match Rate`** | `97.66%` / `95.14%` (`529`) | **`99.64%`** / **`96.40%`** (`536`, `+7`) | Factor-1 v3 + `Z_mult=4` focal |
-| **Covalent Overlap (`< 0.70`)** | `2.70%` (`15`) | **`1.44%`** (`8`, `1.9x` lower) | V2 bond/steric priors + refiner |
-| **Official Matched `rms_dist` (`4dp`)** | **`0.1456`** (`0.5745 Å`) | `0.1946` (`0.7759 Å`) | Under-converged `6.3k`-step flow schedule |
+| **Covalent Overlap (`< 0.70`)** | `2.70%` (`15`) | **`1.44%`** (`8`, `1.9x` lower) | v2 bond/steric priors + refiner |
+| **Official Matched `rms_dist` (`4dp`)** | **`0.1456`** (`0.5745 Å`) | `0.1946` (`0.7759 Å`) | Shorter `6.3k`-step flow schedule |
 
-This side-by-side comparison isolates the exact remaining bottleneck: Phase G2 decisively solved the lattice, `Z_mult`, overlap, and coverage bottlenecks across all 10 folds, while its `180`-epoch `batch_size=64` (`6,300`-step) per-fold budget stopped at OT-CFM loss `~0.198` versus `0.129` at `20,700` steps in G1.
+This side-by-side comparison isolates the remaining bottleneck in `v2`: the `180`-epoch `batch_size=64` (`6,300`-step) per-fold budget stopped at OT-CFM loss `~0.198` versus `0.129` at `20,700` steps in v1.
 
 ---
 
-## 7. Failure-Mode Analysis and Phase G3 Roadmap
+## 7. Failure-Mode Analysis and `v3` Directions
 
 ### 7.1 Unmatched Structure Breakdown (`FIXED-CELL REFINED`, Full `n = 2,766`)
 
@@ -204,7 +204,7 @@ This side-by-side comparison isolates the exact remaining bottleneck: Phase G2 d
 
 **Key Structural Finding**: More than half of all remaining `StructureMatcher` misses (`62/112` on `rep_folds`, `66/116` on `group_folds`) already have the **exact unit-cell `Z_mult` and lattice**, yet fail `StructureMatcher(primitive_cell=True)` because subtle symmetry-breaking distortions (e.g., Peierls/CDW dimerization or minor buckling differences) cause `pymatgen` to reduce one crystal to a smaller primitive cell than the other.
 
-### 7.2 High-Leverage Phase G3 Improvements (Before Any Final Freeze)
+### 7.2 High-Leverage `v3` Improvements
 1. **Extend `CondCrystalFlowV2` Training Budget to `~20k–25k` Steps + EMA Weights**: Training with `batch_size=32, epochs=350–450` (`~24k–31k` steps) with cosine decay and exponential moving average (EMA) weights directly recovers the `0.198 -> <= 0.125` OT-CFM loss gap observed against G1 Fold 0, targeting matched `rms_dist < 0.13` and reducing primitive-reduction mismatches by sharpening subtle symmetry-breaking atomic displacements.
 2. **Preserve Factor-1 `c_vac` in Fixed-Cell Refinement**: Pass Factor-1 v3's `0.28 Å`-MAE `c_vac` prediction into fixed-cell refinement (`update_c_vacuum=False` or target-anchored vacuum) to recover `c` MAE from `0.58 Å` down to `~0.38–0.44 Å`.
 3. **Symmetry-Preserving Multi-Draw Selection**: During multi-draw candidate ranking (`n_flow_samples = 6–12`), incorporate lightweight primitive-cell consistency / symmetry-aware scoring alongside forward-STEM + bond energy to close the `62–66` primitive-reduction misses and push full 10-fold `StructureMatcher` coverage above `97.5%`.

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Phase G3 Exp C5: Controlled Test of 3D Forward-STEM Competing-Cell Discriminator on Uncertain Cells.
+"""Controlled 10-fold test of 3D forward-STEM competing-cell BIC reranking on uncertain cells.
 
-Tests `compare_competing_cells_with_3d_render` (with top-2 fold-strict `WyckoffPrototypeBankV3`
-modes per competing cell) strictly on high-uncertainty top-view crystals (`prob_cell < 0.72` and
-`|a_1 - a_2| > 0.05 A`) across BOTH `rep_folds` and `group_folds` (`n = 2,766` each) on top of
-Factor-1 v4 C4 (`0.00837 / 0.00787 A`).
+Evaluates `compare_competing_cells_with_3d_render` (with top-2 fold-trained
+`WyckoffPrototypeBankV3` modes per competing cell) on high-uncertainty top-view crystals
+(`prob_cell < 0.72` and `|a_1 - a_2| > 0.05 A`) across `rep_folds` and `group_folds`
+(`n = 2,766` each) on top of Factor-1 v4 C4 proposals.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def _worker_compare(task: Tuple[Any, ...]) -> Dict[str, Any]:
     w_idx = int(res["winner_idx"])
     bic0 = float(feats[0]["r3d_bic_score"])
     bic_w = float(feats[w_idx]["r3d_bic_score"])
-    bic_margin = bic0 - bic_w  # > 0 means winner beats cell 0!
+    bic_margin = bic0 - bic_w  # Positive when the competing cell improves BIC over cell 0.
     pw = cands[w_idx]
     p0 = cands[0]
     return {

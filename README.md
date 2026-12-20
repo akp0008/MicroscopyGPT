@@ -1,121 +1,112 @@
-# MicroscopyGPT — `CondCrystalFlowV3-DualPoolRefV3` and `CrystVarPro-DualViewL1`
+# MicroscopyGPT
 
-Physics-informed 3D crystal structure reconstruction (`CondCrystalFlowV3-DualPoolRefV3`, `v3.0.0-atomgen`) and scalar lattice-`a` prediction (`CrystVarPro-DualViewL1`, frozen `v1.0.2` on `master`) for the JARVIS-Leaderboard C2DB HAADF-STEM benchmarks (`knc6/microscopygpt-c2db-stem`).
+Physics-informed 3D crystal structure reconstruction (`CondCrystalFlowV3`, `model_name: CondCrystalFlowV3-DualPoolRefV3`) and scalar lattice-parameter prediction (`CrystVarPro-DualViewL1`) for the C2DB simulated HAADF-STEM benchmark (`knc6/microscopygpt-c2db-stem`).
 
-All models are trained from scratch on the C2DB STEM training split without external pretrained weights. Every predictive entry point takes only `(image, question, composition)` and excludes record identifiers from model inputs.
+## 1. Overview and Inputs
 
----
+This repository reconstructs complete 3D crystal structures in VASP5/JARVIS `POSCAR` format from simulated 2D high-angle annular dark-field scanning transmission electron microscopy (HAADF-STEM) micrographs and reduced chemical formulas. All six lattice parameters (`a`, `b`, `c`, `alpha`, `beta`, `gamma`) are read directly from each generated `POSCAR` structure via `jarvis.io.vasp.inputs.Poscar.from_string`, producing a self-consistent seven-archive prediction set for the JARVIS-Leaderboard C2DB `AI/AtomGen` benchmark (`352` test micrographs).
 
-## 1. Benchmark Task and Forward-Model Structure
+Inference requires only two inputs per crystal:
+- a `256 x 256` 8-bit grayscale simulated HAADF-STEM micrograph at `0.05` Å/px (`12.80 x 12.80` Å field of view), and
+- the reduced chemical formula supplied in the benchmark prompt.
 
-The `knc6/microscopygpt-c2db-stem` dataset (HuggingFace commit `0db756fb10712364f3f870e17dea2ae18442ee37`, `3,155` train / `352` test) pairs `256 x 256` simulated HAADF-STEM images (`0.05 Å/px`, `12.80 x 12.80 Å` field of view) and chemical formulas with 2D C2DB crystal structures.
+Record identifiers are excluded from all predictive steps, and all model weights are trained from scratch on the C2DB STEM training split (`knc6/microscopygpt-c2db-stem`, HuggingFace commit `0db756fb10712364f3f870e17dea2ae18442ee37`) without external pretrained weights.
 
-Inspection of the upstream rendering pipeline (`STEMConv`, `Surface([0, 0, 1])`, `Spacegroup3D`) establishes four structural properties of the forward map:
+## 2. Method
 
-1. Column intensities scale approximately as $Z^{1.7}$ convolved with a Gaussian point-spread function and clipped Gaussian noise, making light sublattices (H, Li, B, C, N, O) weak or invisible in heavy-element hosts.
-2. `Surface([0, 0, 1])` aligns the conventional vector $a_{\text{conv}}$ along vertical image rows and the orthogonal projection along columns, while `spglib` orders primitive orthorhombic axes as $s_a < s_b$ and in-plane monoclinic cells as $s_a > s_b$.
-3. Axial glides projected along `[001]` suppress odd low-order Fourier harmonics along one axis and create apparent half-diagonal translations in primitive rectangular `Pmmn`/`P2_1/m` cells.
-4. Monoclinic cells whose unique axis is parallel to the vacuum normal project edge-on as 1D stripes or fall outside the `12.80 Å` frame (`max < 200`, blank noise frames).
-
----
-
-## 2. Full-3D Generative Method (`CondCrystalFlowV3-DualPoolRefV3`, `v3.0.0-atomgen`)
-
-Given `(I, C)`, the pipeline generates a full 3D VASP5/JARVIS POSCAR structure (`AI-AtomGen-stem-c2db-test-rmse.csv.zip`) and reads all six lattice scalars `(a, b, c, alpha, beta, gamma)` directly from `Poscar.from_string(prediction).atoms.lattice` (`0.000000` POSCAR-to-scalar discrepancy across all 7 archives).
+Inspection of the benchmark rendering pipeline (`STEMConv`, `Surface([0, 0, 1])`, `Spacegroup3D`) shows four physical constraints of the inverse problem:
+1. Atomic column intensities scale approximately as $Z^{1.7}$ convolved with a Gaussian point-spread function and clipped noise, leaving light sublattices (H, Li, B, C, N, O) weak or obscured in heavy-element hosts.
+2. `Surface([0, 0, 1])` places the conventional vector $a_{\text{conv}}$ along image rows and the orthogonal in-plane projection along columns, while `spglib` orders primitive orthorhombic axes as $s_a < s_b$ and in-plane monoclinic cells as $s_a > s_b$.
+3. Projected axial glides extinguish odd low-order Fourier reflections along one axis and create half-diagonal apparent translations in primitive rectangular `Pmmn` and `P2_1/m` cells.
+4. Monoclinic cells whose unique axis is parallel to the slab normal appear either as 1D edge-on stripes or as noise-only blank frames (`max < 200`).
 
 ```mermaid
 flowchart LR
-    IN["Input: 256x256 STEM Image I + Formula C"] --> F1["Stage 1: Factor-1 v4 C5<br/>10-fold cell + Z_mult + SquareScaleArbiter + Edge-On M4X4Y4 + C5 3D BIC"]
-    F1 --> FIELD["Brightest-Peak 5-ch Phi_cell + PeakToken2D (Z^1.7 mass)"]
-    F1 --> WYCK["Fold-Strict WyckoffPrototypeBankV3<br/>(max 6 discrete centering/Wyckoff modes, no formula lookup)"]
-    F1 --> DC["10-Fold DirectSlabCRegressorV3<br/>(3-bag L1 HGB on cell + comp + image)"]
-    FIELD --> FLOW["Stage 2: 10-Fold SO(3) ColumnModeFlowV3<br/>8 mode-bridged + 2 Z^1.7 column-bridged Heun ODE draws"]
-    WYCK --> FLOW
-    FLOW --> REF["Stage 3: DualPool_RefV3 (d = 0.35)<br/>Independent flow (top-3) & Wyckoff (top-2) decoupled 3-stage refinement"]
-    WYCK --> REF
-    REF --> SLABC["Zero-Drift Lattice Lock + 10-Fold Blended c<br/>(0.60 DirectSlabC + 0.40 predict_slab_c, >= h_slab + 11.5 A)"]
-    DC --> SLABC
-    SLABC --> OUT["VASP5 POSCAR + 6 Exact Lattice Scalars (7 AtomGen Archives)"]
+    IN["Input: 256x256 STEM Image + Formula"] --> S1["Stage 1: 2D Cell & Multiplicity<br/>10-fold periodicity ranking + square/edge-on/3D-BIC arbiters"]
+    S1 --> FLD["Periodic 5-Channel Cell Field & Deconvolved Z^1.7 Peaks"]
+    S1 --> MODES["Anonymous-Stoichiometry Wyckoff & Centering Modes (<= 6)"]
+    S1 --> CREGR["10-Fold L1 Slab-Height Regressor"]
+    FLD --> S2["Stage 2: SO(3)-Aligned Conditional Flow Matching<br/>10 fold models: 8 mode-bridged + 2 Z^1.7 column-bridged Heun ODE draws"]
+    MODES --> S2
+    S2 --> S3["Stage 3: Decoupled Dual-Pool Refinement<br/>Independent flow (top-3) & Wyckoff (top-2) 3-stage refinement"]
+    MODES --> S3
+    S3 --> OUT["Locked In-Plane Cell + Blended Slab c -> POSCAR & 6 Lattice Scalars"]
+    CREGR --> OUT
 ```
 
-1. **Stage 1 — Factor-1 v4 C5 Discrete Cell and Multiplicity (`lattice_zmult_v3.py`, `cell_arbiters_v4.py`, `cell_field_v3.py`)**: Ensembles 10 bagged Factor-1 v3 fold models (`5 rep_folds + 5 group_folds`, 3 bags/fold) to decode calibrated Top-3 `(a, b, round(gamma), Z_mult, c_vac)` proposals, then applies three targeted fold-trained arbiters: linear covalent-radii scaling for edge-on `M4X4Y4` stripes, a both-direction `SquareScaleArbiter` (`a/sqrt(2)` and `a*sqrt(2)`/`2x`, `p_flip >= 0.82`) over `cell_field_v3` sublattice-contrast and C-centering observables, and 3D forward-STEM competing-cell BIC reranking (`compare_competing_cells_with_3d_render`, `prob_cell < 0.72`, `bic_margin > 0.20`) on uncertain top-view cells.
-2. **Stage 2 — SO(3)-Aligned Mode-and-Column-Bridged `ColumnModeFlowV3` (`column_mode_flow_v3.py`, `wyckoff_and_prototypes_v3.py`)**: Re-aligns training targets under proper `SO(3)` (`det(T) == -1` flips `dz -> -dz`), builds fold-nested out-of-formula `WyckoffPrototypeBankV3` mode pools (universal chemical roles without formula lookup), and trains a `1.997M`-parameter conditional flow transformer on `T^{2N} x R^N` using a 3-component bridge (`65%` Wyckoff mode, `25%` $Z^{1.7}$ mass-conservation column anchor, `10%` wide exploration), time-gated local `3 x 3` periodic stencil sampling on brightest-peak 5-channel `Phi_cell`, and size-invariant steric repulsion. At inference, the 10 fold EMA models generate `8` mode-bridged + `2` column-bridged 28-step Heun trajectories per crystal.
-3. **Stage 3 — Balanced Dual-Pool Decoupled Refinement and Blended Slab-`c` (`refiner_v3.py`, `pipeline_v3.py`)**: On blank or edge-on frames, refines Wyckoff modes directly to preserve centering; on top-view frames, refines the flow pool (`top_m = 3`) and Wyckoff pool (`top_m = 2`) independently via decoupled 3-stage refinement (visibility-SNR-gated Stage-1 STEM, clash-gated Stage-2 `Delta_z`, Bragg-SNR-gated centering/glide projection) and selects Wyckoff only if it rescues steric validity or improves converged energy by `> 0.35`. The in-plane lattice is locked to Factor-1's calibrated Top-1 cell (`0.000000 Å` drift), and cell height `c` blends `0.60 * DirectSlabCRegressorV3 + 0.40 * WyckoffPrototypeBankV3.predict_slab_c` (clamped `>= h_slab + 11.5 Å`).
+The reconstruction pipeline factors the 3D crystal into three stages:
 
----
+1. **2D Lattice and Formula-Unit Multiplicity (`Z_mult`) Estimation**: Sub-pixel B-spline periodicity hypotheses are extracted from the micrograph, deduplicated, and ranked by a 10-fold ensemble (`5` stratified folds and `5` formula-disjoint folds, `3` bags per fold) combining formula-grouped chemical/image priors, crystallographic symmetry and glide descriptors, variable-projection (Cholesky-NNLS) forward-STEM residuals, and covalent packing compatibility to predict `(a, b, gamma, Z_mult)` with `Z_mult in {1, 2, 4}`. Three targeted fold-trained arbiters resolve remaining cell ambiguities: linear covalent-radii scaling for edge-on monoclinic `1:1:1` transition-metal chalcohalide stripes, a both-direction square-scale binary classifier (`a/sqrt(2)` and `a*sqrt(2)` or `2x`, triggered at probability `>= 0.82`) using sublattice intensity ratios $I_2/I_1$ versus $(Z_2/Z_1)^{1.7}$ and C-centering correlation, and 3D forward-STEM competing-cell BIC reranking on uncertain top-view cells (`prob_cell < 0.72`, `BIC margin > 0.20`).
+2. **SO(3)-Aligned Conditional Flow Matching**: Training structures are registered to the brightest-peak-anchored periodic unit-cell field over exact 2D lattice isometries while flipping out-of-plane coordinates (`dz -> -dz`) whenever `det(T) == -1` to preserve proper 3D chirality. A `1.997M`-parameter conditional transformer on $\mathbb{T}^{2N} \times \mathbb{R}^N$ is trained with a three-component base distribution: `65%` fold-nested out-of-formula Wyckoff/centering modes (keyed by anonymous stoichiometry, `Z_mult`, and 2D crystal system rather than formula strings), `25%` deconvolved $Z^{1.7}$ mass-conservation column anchors (placing low-visibility light atoms on periodic Voronoi hollow sites), and `10%` wide exploration. The network uses a time-gated `3 x 3` periodic torus stencil and per-atom normalized steric repulsion alongside heteropolar bond-length and slab-thickness auxiliary losses. At inference, the 10 fold EMA models integrate `8` mode-bridged and `2` column-bridged 28-step Heun trajectories per crystal using deterministic seeds derived from `SHA256(image_bytes | composition | fold_idx)`.
+3. **Decoupled Dual-Pool Refinement and Slab-Height Blending**: A three-stage decoupled refiner optimizes visibility-SNR-weighted in-plane atomic positions against a differentiable HAADF-STEM forward model, then optimizes 3D heteropolar coordination and buckling (`Delta_z`), followed by Bragg-SNR-gated centering/glide symmetry projection while preserving slab height. On blank or edge-on frames, anonymous-stoichiometry Wyckoff modes are refined directly to maintain exact centering; on top-view frames, the neural flow pool (`top-3`) and Wyckoff pool (`top-2`) are refined independently, selecting Wyckoff only if it resolves a steric violation or lowers converged physics energy by `> 0.35`. The in-plane lattice `(a, b, gamma)` stays locked to the Stage-1 calibrated cell, and cell height `c` blends `0.60` of a 10-fold L1 `HistGradientBoostingRegressor` with `0.40` of a dual-head slab-vacuum tree model, bounded below by `h_slab + 11.5` Å.
 
-## 3. Training-Split Validation and Ablation Results
+## 3. Results
 
-All architecture choices, arbiter thresholds, and refinement policies were selected strictly inside `dev_train_ids` (`n = 2,766`, `data/splits/splits_v1.json`) using both `rep_folds` (stratified 5-fold CV grouping near-duplicate images) and `group_folds` (formula-disjoint 5-fold CV, 100% unseen formulas per fold). Because scalar `a` on `audit_ids` (`n = 389`) and official `test` (`n = 352`) was evaluated once post-freeze during `v1.0.2` (and `v2.0.0-atomgen` was checked once post-freeze on `audit_ids`), `audit_ids` is reported strictly as a secondary post-freeze full-3D train-split check rather than an untouched test split. Official test targets were not opened or scored during `v3.0.0-atomgen` development or packaging.
+All model architecture choices, arbiter thresholds, and refinement policies were selected on the `2,766`-structure development subset of the training split (`data/splits/splits_v1.json`) using both 5-fold stratified CV (`rep_folds`, grouping near-duplicate images) and 5-fold formula-disjoint CV (`group_folds`, 0% formula overlap between train and validation folds).
 
-All 3D metrics use official `pymatgen` `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)`. Penalized `rms_dist` (assigning `1.0` to unmatched structures) is included as a non-leaderboard diagnostic alongside official matched `rms_dist`.
+Evaluation history: scalar lattice parameter `a` on the `389`-structure training audit subset (`audit_ids`) and the `352`-structure official test split was evaluated once after freezing during our earlier scalar-only study (`v1.0.2`, PR #55), and full-3D predictions were evaluated once after freezing for an earlier generative checkpoint (`v2.0.0-atomgen`). Neither split was used to select or tune `CondCrystalFlowV3`. The test-split numbers below were obtained locally with the official `jarvis_leaderboard/rebuild.py` evaluator and await maintainer validation.
 
-| Version / Partition / Policy | `n` | Syntactic Valid | Physical Valid (OvLp `<0.70`) | Exact `Z_mult` | `StructureMatcher` Match | Matched `rms_dist` (med) | Cart. RMSD | Diag. Pen. `rms` | `a` MAE | `b` MAE | `c` MAE | `gamma` MAE |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `v2` `rep_folds` `RAW` | `2,766` | `100.00%` | `48.55%` (`51.45%`) | `99.24%` | `95.91%` | `0.2296` (`0.2260`) | `0.9157 Å` | `0.2611` | `0.00980 Å` | `0.02134 Å` | `0.4622 Å` | `0.465°` |
-| `v2` `rep_folds` `FIXED-CELL REFINED` | `2,766` | `100.00%` | `98.99%` (`1.01%`) | `99.24%` | `95.95%` | `0.1885` (`0.2011`) | `0.7472 Å` | `0.2214` | `0.00980 Å` | `0.02134 Å` | `0.5808 Å` | `0.465°` |
-| `v3` `rep_folds` `RAW_nopush` (1 draw, no refiner) | `2,766` | `100.00%` | `96.17%` (`3.83%`) | `99.20%` | `96.31%` | `0.1063` (`0.0664`) | `0.4191 Å` | `0.1393` | `0.00790 Å` | `0.01940 Å` | `0.2857 Å` | `0.462°` |
-| `v3` `rep_folds` `FlowOnly_RefV3` (0 Wyckoff in pool) | `2,766` | `100.00%` | `99.89%` (`0.11%`) | `99.20%` | `97.14%` | `0.0700` (`0.0407`) | `0.2679 Å` | `0.0966` | `0.00795 Å` | `0.01944 Å` | `0.2855 Å` | `0.462°` |
-| **`v3` `rep_folds` `DualPool_RefV3` (Locked)** | `2,766` | **`100.00%`** | **`99.89%`** (`0.11%`) | **`99.20%`** | **`97.69%`** (`2,702`) | **`0.0683`** (`0.0402`) | **`0.2614 Å`** | **`0.0899`** | **`0.00795 Å`** | **`0.01943 Å`** | **`0.2853 Å`** | **`0.462°`** |
-| `v2` `group_folds` `RAW` | `2,766` | `100.00%` | `48.30%` (`51.70%`) | `99.35%` | `95.84%` | `0.2328` (`0.2286`) | `0.9309 Å` | `0.2647` | `0.00858 Å` | `0.01959 Å` | `0.4689 Å` | `0.473°` |
-| `v2` `group_folds` `FIXED-CELL REFINED` | `2,766` | `100.00%` | `99.28%` (`0.72%`) | `99.35%` | `95.81%` | `0.1931` (`0.2050`) | `0.7650 Å` | `0.2269` | `0.00858 Å` | `0.01959 Å` | `0.5725 Å` | `0.473°` |
-| `v3` `group_folds` `RAW_nopush` (1 draw, no refiner) | `2,766` | `100.00%` | `96.93%` (`3.07%`) | `99.35%` | `96.13%` | `0.1022` (`0.0700`) | `0.4045 Å` | `0.1369` | `0.00741 Å` | `0.01901 Å` | `0.2800 Å` | `0.483°` |
-| `v3` `group_folds` `FlowOnly_RefV3` (0 Wyckoff in pool) | `2,766` | `100.00%` | `99.89%` (`0.11%`) | `99.35%` | `97.07%` | `0.0727` (`0.0452`) | `0.2805 Å` | `0.0998` | `0.00749 Å` | `0.01907 Å` | `0.2839 Å` | `0.483°` |
-| **`v3` `group_folds` `DualPool_RefV3` (Locked)** | `2,766` | **`100.00%`** | **`99.86%`** (`0.14%`) | **`99.35%`** | **`97.51%`** (`2,697`) | **`0.0714`** (`0.0447`) | **`0.2759 Å`** | **`0.0946`** | **`0.00750 Å`** | **`0.01907 Å`** | **`0.2838 Å`** | **`0.483°`** |
-| Secondary post-freeze check (`audit_ids`, frozen `v3` bundle) | `389` | `100.00%` | `100.00%` (`0.00%`) | `99.23%` | `98.20%` (`382`) | `0.0752` (`0.0411`) | `0.2804 Å` | `0.0919` | `0.00889 Å` | `0.02113 Å` | `0.2832 Å` | `0.496°` |
+3D structure accuracy is measured with `pymatgen` `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)`. Covalent overlap reports the fraction of parseable structures with any pair closer than `0.70` times the sum of covalent radii.
 
-Key findings supported by the controlled ablations (see `notes/generative/learning/phase_g3_experiment_log.md` and `notes/generative/method_and_validation_report.md`):
-- **Single-draw generative quality**: `v3 RAW_nopush` reduces raw unrefined covalent overlap `13.4x–16.8x` (`51.45% -> 3.83%` on `rep_folds`, `51.70% -> 3.07%` on `group_folds`) and cuts raw `rms_dist` by `53.7%–56.1%`, outperforming the full `v2` refined pipeline without running the refiner.
-- **Neural flow vs. templates**: Pure neural `FlowOnly_RefV3` (`0` unrefined Wyckoff templates in the screening pool) beats pure `Wyckoff6 + refiner_v3` on both `rep_folds` Fold 0 (`rms_dist 0.0643` vs `0.0683`) and unseen-formula `group_folds` Fold 2 (`MATCH 98.38%` vs `96.57%`, `rms_dist 0.0727` vs `0.0763`). In locked `DualPool_RefV3`, neural flow draws win `96.1%` (`rep_folds`) and `95.9%` (`group_folds`) of crystals while balanced Wyckoff fallback rescues centering on blank/edge-on frames and decisive discrete-mode gaps (`+0.55 pp` / `+0.44 pp` match rate over `FlowOnly_RefV3`).
-- **Pre-freeze lattice-drift fix**: Locking `(a, b, gamma)` directly to Factor-1's calibrated cell in `pipeline_v3.py` and `predict_generative_submission.py` eliminates the `0.01 Å` pixel-vector drift noted between OOF `RAW_nopush` (`0.00790 / 0.00741 Å`) and pre-fix `DualPool_RefV3` (`0.00795 / 0.00750 Å`).
+| Evaluation Split | `n` | Match Coverage | Matched Norm. RMSD (med) | Covalent Overlap | `a` MAE (Å) | `b` MAE (Å) | `c` MAE (Å) | `gamma` MAE (deg) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Stratified 5-fold CV (`rep_folds`, single unrefined flow draw) | `2,766` | `96.31%` (`2,664`) | `0.1063` (`0.0664`) | `3.83%` | `0.0079` | `0.0194` | `0.2857` | `0.462` |
+| Stratified 5-fold CV (`rep_folds`, locked dual-pool refinement) | `2,766` | `97.69%` (`2,702`) | `0.0683` (`0.0402`) | `0.11%` | `0.0079` | `0.0194` | `0.2853` | `0.462` |
+| Formula-disjoint 5-fold CV (`group_folds`, single unrefined draw) | `2,766` | `96.13%` (`2,659`) | `0.1022` (`0.0700`) | `3.07%` | `0.0074` | `0.0190` | `0.2800` | `0.483` |
+| Formula-disjoint 5-fold CV (`group_folds`, locked dual-pool refinement) | `2,766` | `97.51%` (`2,697`) | `0.0714` (`0.0447`) | `0.14%` | `0.0074` | `0.0191` | `0.2838` | `0.483` |
+| Secondary training audit subset (`audit_ids`, frozen 10-fold bundle) | `389` | `98.20%` (`382`) | `0.0752` (`0.0411`) | `0.00%` | `0.0089` | `0.0211` | `0.2832` | `0.496` |
+| Official test split (local `rebuild.py`, awaiting maintainer validation) | `352` | `99.15%` (`349`) | `0.0577` (`0.0350`) | `0.28%` | `0.0031` | `0.0240` | `0.2784` | `0.358` |
 
----
+Across the `352` official test micrographs, all `352` generated `POSCAR` files parse cleanly with positive cell volume, `348/352` (`98.86%`) fall within `0.01` Å on `a`, `351/352` (`99.72%`) fall within `0.05` Å on `a`, and `alpha` and `beta` MAEs are `0.0000` deg. On `rep_folds` and `group_folds`, neural flow draws win `96.1%` and `95.9%` of structures respectively; detailed component ablations, per-fold tables, and archive checksums are in [notes/generative/method_and_validation_report.md](notes/generative/method_and_validation_report.md) and [notes/generative/learning/phase_g3_experiment_log.md](notes/generative/learning/phase_g3_experiment_log.md).
 
-## 4. Clean-Checkout Reproduction (All 7 Test Archives)
+## 4. Installation and Reproduction
+
+Tag `v3.0.1-atomgen` is an editorial documentation and comment release that uses the immutable fitted 10-fold bundle published under `v3.0.0-atomgen` (`condcrystalflow_v3_bundle.pkl.gz`, `SHA256: da35ef980bdf4707216bb52dc393c2cb6efd592408df63b379b8dc9be3c1ddd4`).
+
+To reproduce all seven test archives from a clean checkout:
 
 ```bash
-git clone -b v3.0.0-atomgen https://github.com/akp0008/MicroscopyGPT.git
+git clone -b v3.0.1-atomgen https://github.com/akp0008/MicroscopyGPT.git
 cd MicroscopyGPT
 pip install -r requirements-generative.txt
 
-# Downloads & SHA256-verifies condcrystalflow_v3_bundle.pkl.gz (590.40 MiB) and
-# pinned HF test inputs (id, image, question only), then runs 10-fold inference:
+# Downloads and SHA256-verifies condcrystalflow_v3_bundle.pkl.gz and pinned test inputs,
+# then generates all 7 CSV-ZIP archives for the 352 test micrographs:
 bash scripts/generative/make_generative_submission.sh /tmp/repro_gen_v3
 
-# Target-free verification of all 7 archives (352/352 Poscar.from_string parseable,
-# 0.000000 POSCAR-to-scalar discrepancy, and parity against frozen contribution archives):
+# Checks 352/352 POSCAR parseability, POSCAR-to-scalar consistency, and archive parity:
 python3 scripts/generative/verify_generative_archives.py \
   --candidate-dir /tmp/repro_gen_v3 \
   --reference-dir contributions/iitr_physics_condcrystalflow
 ```
 
-- **Measured Inference Runtime (`352` test images)**: `157.76 s` on GPU (`Intel Xeon Gold 6154` 24 CPU workers + `NVIDIA Quadro P2200` 5 GiB FP32, `< 250 MiB` VRAM); `216.15 s` pure CPU (`--device cpu`, `24` CPU workers, `0.0` max scalar difference and exact SHA256 parity on all 6 lattice scalar archives vs. GPU).
-- **Standalone Contribution Script**: `contributions/iitr_physics_condcrystalflow/run.sh` runs both inside this checkout and standalone inside `jarvis_leaderboard/contributions/iitr_physics_condcrystalflow/` at pinned ref `v3.0.0-atomgen`.
-- **Full Training Reproduction from Scratch**:
-  ```bash
-  bash scripts/generative/reproduce_generative_training.sh --isolated-workdir /tmp/repro_gen_train_v3
-  ```
-  Rebuilds all `v3` prerequisite caches (`dev_train_v3_observables.pkl`, `dev_train_aligned_phi_v2_so3.pkl`, 10-fold Factor-1 + arbiters + C5, 10-fold `ColumnModeFlowV3` + `WyckoffPrototypeBankV3` + `DirectSlabCRegressorV3`) strictly from `scripts/prepare_dataset.py --split train` and packs `condcrystalflow_v3_bundle.pkl.gz`.
+The standalone JARVIS-Leaderboard entry point `contributions/iitr_physics_condcrystalflow/run.sh` runs the same reproduction both in-checkout and standalone inside `jarvis_leaderboard/contributions/iitr_physics_condcrystalflow/`.
 
----
+To retrain all 10 folds and rebuild `condcrystalflow_v3_bundle.pkl.gz` from scratch using only the training split:
 
-## 5. Version History
+```bash
+bash scripts/generative/reproduce_generative_training.sh --isolated-workdir /tmp/repro_gen_train_v3
+```
 
-- **`v1.0.2` (`master` @ `77097b9a9360737e5ada0f554ae020dc277bb5f5`, PR #55)**: Frozen scalar lattice-`a` pipeline (`CrystVarPro-DualViewL1`, `dev_train` OOF `0.00817 / 0.00853 Å`, `audit_ids` `0.00658 Å`, post-freeze local `rebuild.py` test `0.0083 Å`). All 17 frozen `v1.0.2` files remain untouched (`contributions/iitr_physics_crystvarpro/`, `scripts/make_submission.sh`, `scripts/reproduce_training.sh`).
-- **`v2.0.0-atomgen` (`99de1c155767fd9437725ac12cc157b16bb4ba95`, initial PR #57 checkpoint)**: First full-3D generative `AtomGen` 7-archive pipeline (`CondCrystalFlowV2-FixedCellRefined`, `dev_train` `rep_folds / group_folds` `MATCH 95.95% / 95.81%`, `rms_dist 0.1885 / 0.1931`, `c MAE 0.5808 / 0.5725 Å`, `a MAE 0.00980 / 0.00858 Å`).
-- **`v3.0.0-atomgen` (`gen-atomgen-v3` / `gen-atomgen`, updated PR #57)**: Full-3D `CondCrystalFlowV3-DualPoolRefV3` adding Factor-1 v4 C5 (`SquareScaleArbiter` + Edge-On `M4X4Y4` + C5 3D BIC reranker), SO(3)-aligned mode-and-column-bridged `ColumnModeFlowV3`, decoupled `refiner_v3` with balanced dual-pool selection, and 10-fold blended slab-`c` reconstruction (`dev_train` `rep_folds / group_folds` `MATCH 97.69% / 97.51%`, `rms_dist 0.0683 / 0.0714`, `c MAE 0.2853 / 0.2838 Å`, `a MAE 0.00790 / 0.00741 Å`).
+## 5. Hardware and Runtime Requirements
 
----
+- Tested software environment: `Python 3.12.11`, `torch==2.4.0`, `numpy==1.26.4`, `scipy==1.16.2`, `scikit-learn==1.7.2`, `pandas==2.3.3`, `Pillow==11.3.0`, `ase==3.26.0`, `jarvis-tools==2025.5.30`, `pymatgen==2025.10.7`, `pyarrow==21.0.0` (pinned in [requirements-generative.txt](requirements-generative.txt)).
+- Tested host: `Intel Xeon Gold 6154` (`24` CPU workers used) with an `NVIDIA Quadro P2200` (`5` GiB VRAM, FP32; `< 250` MiB VRAM required).
+- Measured inference wall time (`352` test micrographs): `157.76` s on GPU + 24 CPU workers; `216.15` s on CPU alone (`--device cpu`, 24 workers; `0.0` max scalar difference and matching SHA256 on all six scalar archives relative to GPU).
+- Memory and disk: `~2.5` GiB RAM single-worker (`~18-24` GiB with 24 workers); `590.4` MiB compressed model bundle (`~1.2` GiB total for clean inference checkout; `~4` GiB for full training reproduction from scratch).
 
-## 6. Known Limitations and Detailed Reports
+## 6. Limitations, References, and Attribution
 
-1. **Rectangular Axis-Labeling Convention Floor**: A small set of orthorhombic `Pmmn` and monoclinic `P2_1/c` rectangular slabs (`~10` cases in `dev_train`) exhibit identical 2D HAADF-STEM projection symmetry along `a` and `b`, setting an irreducible 2D axis-swap floor without out-of-plane tilt information.
-2. **Remaining Primitive-Cell Reduction Discrepancies**: Among the `~2.3%–2.5%` unmatched structures in `dev_train`, unit-cell multiplicity `Z_mult` is already exact on `99.20% / 99.35%`; residual misses arise mostly from `0.8%` `Z_mult` errors and rare symmetry-breaking distortions that alter `pymatgen`'s primitive-cell reduction.
-3. **Simulated-Renderer Specificity**: The `0.05 Å/px` calibration, `Surface([0, 0, 1])` orientation, and $Z^{1.7}$ contrast model are specific to the AtomGPT/JARVIS C2DB simulated STEM benchmark and would require recalibration for experimental micrographs.
+1. **2D Rectangular Projection Ambiguity**: Roughly ten orthorhombic `Pmmn` and monoclinic `P2_1/c` rectangular slabs in the development set have identical 2D `[001]` HAADF-STEM projection symmetry along `a` and `b`, imposing a 2D axis-labeling floor without out-of-plane tilt information.
+2. **Residual Primitive-Cell Reduction Mismatches**: Unit-cell multiplicity `Z_mult` is exact on `99.20%` (`rep_folds`) and `99.35%` (`group_folds`) of development crystals; the remaining `~2.3-2.5%` unmatched structures consist primarily of `0.8%` `Z_mult` errors and minor distortions that change `pymatgen`'s primitive-cell reduction.
+3. **Simulated-Micrograph Specificity**: The `0.05` Å/px calibration, `Surface([0, 0, 1])` alignment, and $Z^{1.7}$ contrast model are specific to the simulated C2DB HAADF-STEM benchmark and require recalibration for experimental electron micrographs.
 
-Detailed reports and verification records:
-- Method, ablations, and checksums: `notes/generative/method_and_validation_report.md`
-- Complete Phase G3 experiment log: `notes/generative/learning/phase_g3_experiment_log.md`
-- Independent 10-fold verification audit: `notes/generative/verifier/g3_10fold_independent_verification.md`
-- Component design notes: `notes/generative/{geometry/phase_g3_cell_and_registration.md,crystallography/phase_g3_prototypes_and_error_decomp.md,solver/phase_g3_decoupled_refiner_and_likelihood.md}`
-- Attribution: Built on `knc6/microscopygpt-c2db-stem` (C2DB), JARVIS-Leaderboard (`abe047f2`), AtomGPT (`40fb1bdf`), JARVIS-Tools (`3b0c9d0f`), with public baseline references to BrezelSTEM (`da14c52b`) and `hackathon_2.8` (`aeca676b`).
+Preserved release tags:
+- `v1.0.2` (`77097b9a9360737e5ada0f554ae020dc277bb5f5`, JARVIS-Leaderboard PR #55): frozen scalar lattice-`a` pipeline (`CrystVarPro-DualViewL1`, `0.0083` Å test MAE; all 17 frozen files remain unmodified).
+- `v2.0.0-atomgen` (`99de1c155767fd9437725ac12cc157b16bb4ba95`): initial 7-archive full-3D generative checkpoint (`CondCrystalFlowV2-FixedCellRefined`).
+- `v3.0.0-atomgen` (`b8d1ec4e2b5ce8155a93515ae2a6869f48433358`): fitted `CondCrystalFlowV3` release bundle and 7-archive submission.
+
+Attribution and upstream references:
+- Dataset: `knc6/microscopygpt-c2db-stem` (HuggingFace commit `0db756fb10712364f3f870e17dea2ae18442ee37`, derived from C2DB).
+- JARVIS-Leaderboard (`https://github.com/atomgptlab/jarvis_leaderboard` @ `abe047f2d23b55c526a0a4f8b9a97e642acca857`), AtomGPT (`40fb1bdf0037997e5cd35cdb4bb1d2b43fd88b8d`), and JARVIS-Tools (`3b0c9d0f0c15759135de857dbc93e010db01eb29`).
+- Public baseline references: BrezelSTEM (`da14c52b9129819ad6b830b7e4a4fffcf4068e77`) and `hackathon_2.8` (`aeca676bd8cad61a7613e0e958acfabe8d5f3c45`).

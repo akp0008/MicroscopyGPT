@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Evaluate locked Phase G3 Dual-Pool Post-Refinement across all 10 folds (n = 2,766 x 2).
+"""Evaluate Dual-Pool post-refinement across all 10 folds (`n = 2,766` x 2).
 
-Loads all 10 fold-strict trained `ColumnModeFlowV3` checkpoints (`g3_{scheme}_fold{0..4}_ckpt.pkl`),
-fits fold-strict `WyckoffPrototypeBankV3` and `DirectSlabCRegressorV3(3-bag)` strictly on each fold's
+Loads all 10 fold-trained `ColumnModeFlowV3` checkpoints (`g3_{scheme}_fold{0..4}_ckpt.pkl`),
+fits fold-trained `WyckoffPrototypeBankV3` and `DirectSlabCRegressorV3(3-bag)` on each fold's
 `train_ids`, runs `generate_and_refine_v3(..., dual_pool_refine=True, wyckoff_energy_margin=0.35,
-wyckoff_on_low_or_edge=True)` strictly on `val_ids`, evaluates via official `pymatgen`
-`StructureMatcher`, exports `g3_{scheme}_all_dualpool_refv3.jsonl`, and updates
-`src/generative/model/outputs/g3_10fold_oof_summary.json`.
+wyckoff_on_low_or_edge=True)` on `val_ids`, evaluates via `pymatgen` `StructureMatcher`, exports
+`g3_{scheme}_all_dualpool_refv3.jsonl`, and updates `src/generative/model/outputs/g3_10fold_oof_summary.json`.
 """
 
 from __future__ import annotations

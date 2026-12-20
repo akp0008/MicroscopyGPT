@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Phase G3 Exp C4: Fast 10-Fold OOF Runner for Surgical Pairwise Cell Arbiters + Rect Convention Priors.
+"""10-fold OOF evaluator for pairwise cell arbiters and rectangular convention priors.
 
-Precomputes fold-strict arbiter probabilities ONCE per validation record inside 10 parallel workers
-(~25s total!), then sweeps override thresholds instantaneously (< 0.1s) across BOTH `rep_folds` and
-`group_folds` (`n = 2,766` each).
+Precomputes fold-trained arbiter probabilities per validation record across 10 parallel
+workers, then sweeps override thresholds across `rep_folds` and `group_folds` (`n = 2,766` each).
 """
 
 from __future__ import annotations
@@ -67,7 +66,7 @@ def _run_fold(args_t: Tuple[str, int]) -> Dict[str, Any]:
     sq_y, sq_p = [], []
     precomp: Dict[str, Dict[str, Any]] = {}
 
-    # Batch prior transform for all val records at once (100x faster!)
+    # Batch composition prior transform across all validation records.
     val_comps = [_G_ALIGNED[rid]["composition"] for rid in val_ids]
     val_priors = [sanitize_comp_prior_dict(d) for d in arb.comp_priors.transform(val_comps, exclude_self_knn=False)]
 
@@ -126,7 +125,7 @@ def _run_fold(args_t: Tuple[str, int]) -> Dict[str, Any]:
                     sq_y.append(1 if err_lg < err_sm else 0)
                     sq_p.append(float(arb.sq_ens.predict_proba_1(xs)[0]))
 
-            # Inference-time arbitration candidate around base Top-1 p0 (zero GT used!)
+            # Inference-time arbitration candidate around base Top-1 proposal p0.
             rp_p0 = find_rect_swap_pair_in_hyps(hyps, float(p0["a"]), float(p0["b"]), float(p0["gamma_deg"]))
             if rp_p0 is not None and arb.rect_ens is not None:
                 is_i, il_i = rp_p0

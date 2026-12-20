@@ -1,13 +1,12 @@
-# Phase G1 Geometric Conditioning — 2D Target-Cell Hypotheses & Periodic Torus STEM Fields
+# Geometric Conditioning: 2D Unit-Cell Hypotheses and Periodic Torus STEM Fields
 
-**Module**: `src/generative/conditioning/cell_field.py`  
-**Branch**: `gen-atomgen` (all `v1.0.2` files under `src/geometry/` remain read-only and unmodified)
+**Module**: `src/generative/conditioning/cell_field.py`
 
-## 1. Split-History & Leak-Free Protocol
+## 1. Evaluation Split and Input Specification
 
-All development and validation in this module use only `dev_train_ids` ($n = 2,766$) from `data/splits/splits_v1.json`. Official `test` targets ($n = 352$) are never accessed. Consistent with project split-history accounting, both `audit_ids` ($n = 389$) and official `test` scalar-$a$ metrics were evaluated once during the earlier `v1.0.2` scalar submission and are therefore not described as untouched benchmarks in this generative phase.
+Development and validation in this note use `dev_train_ids` ($n = 2,766$) from `data/splits/splits_v1.json`. Both `audit_ids` ($n = 389$) and the official `test` split ($n = 352$) were evaluated once during the earlier `v1.0.2` scalar lattice-$a$ study and were not used during hypothesis or conditioning design.
 
-At inference time, `propose_2d_lattice_hypotheses`, `compute_cell_conditioning_field`, and `extract_generative_conditioning` accept only `(img_uint8, composition)` (no record IDs, captions, or split state).
+At inference time, `propose_2d_lattice_hypotheses`, `compute_cell_conditioning_field`, and `extract_generative_conditioning` accept `(img_uint8, composition)`.
 
 ---
 
@@ -45,7 +44,7 @@ Given any proposed 2D cell basis $(\mathbf{v}_a, \mathbf{v}_b)$ on `[margin, 255
 
 ---
 
-## 3. Verified `dev_train` ($n = 2,766$) Quantitative Validation
+## 3. `dev_train` ($n = 2,766$) Quantitative Validation
 
 Executed via `python3.8 -m src.generative.conditioning.evaluate_dev_conditioning` (`5.50 s` wall time across 56 CPU cores; saved in `src/generative/conditioning/outputs/dev_conditioning_metrics.json`):
 

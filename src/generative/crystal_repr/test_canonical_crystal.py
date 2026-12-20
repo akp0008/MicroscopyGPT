@@ -1,4 +1,4 @@
-"""Unit and integration verification for src.generative.crystal_repr.canonical_crystal."""
+"""Unit and integration tests for ``src.generative.crystal_repr``."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def _install_jarvis_import_stubs() -> None:
 
 
 def test_jarvis_poscar_rebuild_compatibility_all_dev() -> None:
-    """Verify rebuild.py's exact Poscar.from_string(s.replace('\\\\n', '\\n')).atoms on all 2,766 dev_train rows."""
+    """Verify ``Poscar.from_string`` round-trip parsing on all 2,766 ``dev_train`` records."""
     _install_jarvis_import_stubs()
     from jarvis.io.vasp.inputs import Poscar
 
@@ -78,7 +78,7 @@ def test_jarvis_poscar_rebuild_compatibility_all_dev() -> None:
 
 
 def test_gauge_invariance_and_hungarian_ot() -> None:
-    """Verify translation, permutation, and z-reflection gauge invariance plus OT velocity targets."""
+    """Verify translation, permutation, and z-reflection gauge invariance and Hungarian displacements."""
     with open(REPO_ROOT / "data" / "splits" / "splits_v1.json", "r", encoding="utf-8") as sf:
         dev_ids = list(json.load(sf)["dev_train_ids"])[:40]
     dev_set = set(dev_ids)
@@ -87,7 +87,7 @@ def test_gauge_invariance_and_hungarian_ot() -> None:
     rng = np.random.default_rng(42)
     for rec in sample_recs:
         c1 = encode_train_record(rec, origin_mode="haadf_peak", fix_z_polarity=True)
-        # Apply random 2D torus shift, z-reflection, and random atom permutation
+        # Apply random 2D torus shift, z-reflection, and atom permutation
         fc = np.asarray(rec.frac_coords, dtype=np.float64).copy()
         shift_uv = rng.uniform(0.0, 1.0, size=2)
         fc[:, 0] = (fc[:, 0] + shift_uv[0]) % 1.0
@@ -114,7 +114,7 @@ def test_gauge_invariance_and_hungarian_ot() -> None:
         loss = periodic_hungarian_coordinate_loss(c2, c1, optimize_translation=True, allow_z_flip=True)
         assert loss["rmsd_3d_A"] < 1e-7, f"Gauge invariance failed on {rec.id}: rmsd={loss['rmsd_3d_A']}"
 
-        # Test OT Flow Matching velocity coupling from random torus prior
+        # Verify Hungarian displacement vectors from random torus coordinates
         noise_uv = rng.uniform(0.0, 1.0, size=(c1.num_atoms, 2))
         noise_dz = rng.normal(0.0, 1.5, size=c1.num_atoms)
         ot = species_hungarian_align(
@@ -126,7 +126,6 @@ def test_gauge_invariance_and_hungarian_ot() -> None:
         ddz_err = np.max(np.abs(recon_dz - ot["aligned_target_dz_A"]))
         assert duv_err < 1e-12 and ddz_err < 1e-12
 
-        # Test from_generative_outputs and to_atomgen_7_outputs
         gen_c = from_generative_outputs(
             composition=rec.composition,
             z_mult=c1.z_mult,
@@ -144,7 +143,7 @@ def test_gauge_invariance_and_hungarian_ot() -> None:
         parsed_back = from_poscar_string(out7["stem"], composition=rec.composition)
         assert parsed_back.num_atoms == c1.num_atoms
 
-    # Element-order invariance check on species builder & Z_mult compatibility
+    # Element-order invariance of species builder and Z_mult packing prior
     s_a = build_canonical_species_list("Te2Ir", 4)
     s_b = build_canonical_species_list("IrTe2", 4)
     assert s_a["species"] == s_b["species"] and len(s_a["species"]) == 12
@@ -154,7 +153,7 @@ def test_gauge_invariance_and_hungarian_ot() -> None:
 
 
 def test_g2_zmult_and_sublayer_priors() -> None:
-    """Verify Phase G2 Z_mult compatibility descriptors and 3D sublayer electronic priors."""
+    """Verify Z_mult compatibility descriptors and 3D sublayer electronic priors."""
     from src.generative.crystal_repr.zmult_and_layer_priors import (
         compute_pairwise_bond_priors,
         compute_species_sublayer_priors,

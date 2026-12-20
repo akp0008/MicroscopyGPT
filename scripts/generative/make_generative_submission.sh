@@ -2,11 +2,10 @@
 set -euo pipefail
 
 # Clean-checkout 7-archive submission builder for CondCrystalFlowV3-DualPoolRefV3.
-# Automatically downloads and SHA256-verifies:
-#   1. Frozen 10-fold generative bundle (`condcrystalflow_v3_bundle.pkl.gz`) when missing;
+# Downloads and SHA256-verifies when missing:
+#   1. Frozen 10-fold generative bundle (`condcrystalflow_v3_bundle.pkl.gz`);
 #   2. Pinned HuggingFace test inputs (`knc6/microscopygpt-c2db-stem` @ 0db756fb10712364f3f870e17dea2ae18442ee37,
-#      projecting ONLY columns ["id", "image", "question"]) when missing.
-# Never opens or scores test targets.
+#      columns ["id", "image", "question"]).
 #
 # Usage:
 #   bash scripts/generative/make_generative_submission.sh                         # writes contributions/ + submissions/generative/

@@ -1,7 +1,6 @@
-"""Comprehensive Phase G1 benchmark & verification suite for ``structure_refiner.py``.
+"""Benchmark and verification suite for ``structure_refiner.py`` on ``dev_train_ids``.
 
-Runs strictly on ``dev_train_ids`` (``0`` audit, ``0`` test records) and saves
-reproducible JSON metrics to ``src/generative/refinement/outputs/phase_g1_refiner_benchmark.json``.
+Saves reproducible JSON metrics to ``src/generative/refinement/outputs/phase_g1_refiner_benchmark.json``.
 """
 
 from __future__ import annotations
@@ -118,7 +117,7 @@ def run_gradient_check(rec: Any) -> Dict[str, float]:
         num_gdz[i] = (fp - fm) / (2.0 * eps)
     num_gdz -= num_gdz.mean()
 
-    # Forward-STEM adjoint finite-diff check (with active same-species co-columnar overlap!)
+    # Forward-STEM adjoint finite-diff check (with active same-species co-columnar overlap)
     ctx = prepare_stem_context(rec.image_array, cfg)
     orig = np.array([128.0, 128.0])
     sh = np.array([2.35, -3.17])

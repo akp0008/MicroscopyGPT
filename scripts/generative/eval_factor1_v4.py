@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Phase G3 Exp C1/C2: Full 10-Fold OOF Runner for Factor-1 v4 (rep_folds + group_folds, n=2,766 each).
+"""10-fold OOF runner for Factor-1 v4 (`rep_folds` and `group_folds`, `n = 2,766` each).
 
 Evaluates:
-  - Exp C1: Factor-1 v4 integrating 39 per-hypothesis V3 Fourier/sublattice observables + 24
-    competing-cell swap/sqrt(2) contrast features + edge-on M4X4Y4 physics scaling (MAP decode);
-  - Exp C2: Full-distribution mode-clustered Expected-L1 posterior cell decoding ablation over
-    ALL deduplicated hypotheses on the exact same OOF posterior distributions (`temp`, `lambda_b`).
+  - Global concatenation of 39 per-hypothesis v3 Fourier/sublattice observables plus 24
+    competing-cell swap/sqrt(2) contrast features and edge-on M4X4Y4 scaling (MAP decode);
+  - Mode-clustered Expected-L1 posterior cell decoding over all deduplicated hypotheses.
 """
 
 from __future__ import annotations
@@ -332,17 +331,17 @@ def main() -> None:
         for rid in _G_SPLITS[sc][fk]:
             raw_agg[sc][rid] = _aggregate_bag_raw([r["val_scores"][rid] for r in rlist])
 
-    # Persist compact raw OOF hypothesis distributions for instant downstream Expected-L1 / 3D-rerank ablations!
+    # Persist raw OOF hypothesis distributions for downstream Expected-L1 and 3D-rerank ablations.
     raw_pkl_path = out_dir / f"factor1_{args.tag}_10fold_oof_raw.pkl"
     with open(raw_pkl_path, "wb") as f:
         pickle.dump(raw_agg, f, protocol=pickle.HIGHEST_PROTOCOL)
 
-    # Exp C1: Standard MAP decoding
+    # Standard MAP decoding.
     map_preds = {sc: _decode_all_for_scheme(raw_agg[sc], decode_mode="map") for sc in ("rep_folds", "group_folds")}
     rep_map = _summarize_scheme("rep_folds", "MAP", map_preds["rep_folds"], _G_ALIGNED, _G_COND, _G_SPLITS, verbose=True)
     grp_map = _summarize_scheme("group_folds", "MAP", map_preds["group_folds"], _G_ALIGNED, _G_COND, _G_SPLITS, verbose=True)
 
-    # Exp C2: Full-Distribution Mode-Clustered Expected-L1 Decoding Grid (strictly over full OOF distributions)
+    # Mode-clustered Expected-L1 decoding sweep over full OOF hypothesis distributions.
     print("\n=== Exp C2: Full-Distribution Mode-Clustered Expected-L1 Decoding Sweep ===", flush=True)
     l1_grid = []
     for temp in (0.55, 0.80, 1.05):

@@ -1,20 +1,19 @@
-"""End-to-end Phase G1 Conditional 3D Crystal Structure Generation Pipeline.
+"""End-to-end conditional 3D crystal structure generation pipeline (v1 baseline).
 
 Combines:
   1. Factor 1 (`ConditionalLatticeZMultModel`): proposes top-K joint
-     ``(H_m, Z_mult, c_vac)`` cell hypotheses strictly from ``(image, composition)``.
+     ``(H_m, Z_mult, c_vac)`` cell hypotheses from ``(image, composition)``.
   2. Conditioning (`src.generative.conditioning.cell_field`): computes
      origin-anchored ``Phi_cell in R^{5 x 32 x 32}`` for each proposed cell.
-  3. Factor 2 (`CondCrystalFlow` — PyTorch GPU or pure-NumPy CPU backend):
-     generates ``n_flow_samples`` full 3D atomic structures on ``T^{2N} x R^N``
+  3. Factor 2 (`CondCrystalFlow` — PyTorch GPU or NumPy CPU backend):
+     generates ``n_flow_samples`` 3D atomic structures on ``T^{2N} x R^N``
      via Heun RK2 ODE integration.
-  4. Forward-STEM & 3D Covalent Bond Guidance (`src.generative.refinement`):
-     screens all ``K_cell * n_flow_samples`` candidates against the observed STEM
-     micrograph using actual ``Z_i^1.7`` atomic numbers + 3D covalent bond/steric
-     energy, and jointly refines top-M structures via L-BFGS-B.
-  5. Canonical POSCAR & 7-Output Extraction (`src.generative.crystal_repr`):
-     emits exact `rebuild.py`-compatible escaped POSCAR strings and self-consistent
-     ``(a, b, c, alpha, beta, gamma)`` scalars.
+  4. Forward-STEM and 3D covalent bond refinement (`src.generative.refinement`):
+     screens ``K_cell * n_flow_samples`` candidates against the STEM micrograph
+     using ``Z_i^1.7`` atomic weights plus covalent-bond and steric energy, and
+     refines the top-M structures via L-BFGS-B.
+  5. Canonical POSCAR and 7-output extraction (`src.generative.crystal_repr`):
+     emits VASP5 escaped POSCAR strings and ``(a, b, c, alpha, beta, gamma)`` scalars.
 """
 
 from __future__ import annotations
@@ -367,7 +366,7 @@ def generate_and_refine_batch(
     if n_refine_workers <= 1 or len(tasks) <= 4 or not c.refine_enabled:
         out_list = [_worker_refine_one(t) for t in tasks]
     else:
-        # Use spawn context so PyTorch CUDA initialization in parent never deadlocks on Linux fork!
+        # Use spawn so parent CUDA initialization does not deadlock Linux fork.
         mp_ctx = multiprocessing.get_context("spawn")
         with ProcessPoolExecutor(
             max_workers=min(n_refine_workers, len(tasks)), mp_context=mp_ctx

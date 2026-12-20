@@ -1,29 +1,29 @@
-"""Joint (a, b, gamma, Z_mult) physical compatibility descriptors and 3D sublayer electronic priors.
+"""Joint (a, b, gamma, Z_mult) compatibility descriptors and 3D sublayer electronic priors.
 
-Implements two leak-free crystal-chemical modules for conditional 3D crystal structure generation:
+Implements two crystal-chemical modules for conditional 3D crystal structure generation:
 
-1. **Joint ``(a, b, gamma, Z_mult)`` Multiplicity & Packing Compatibility**:
+1. Joint ``(a, b, gamma, Z_mult)`` Multiplicity and Packing Compatibility:
    Evaluates candidate pairs ``(H_m, Z_mult)`` for ``Z_mult in {1, 2, 4}`` using:
-   - 2D area per atom ``A_2D / (Z_mult * N_reduced)`` (equilibrium ~3.42 A^2/atom across C2DB)
+   - 2D area per atom ``A_2D / (Z_mult * N_reduced)`` (median ~3.42 A^2/atom across C2DB)
      and covalent packing fraction ``(Z_mult * A_cov,red) / A_2D``;
-   - Crystallographic cell-angle and stoichiometry selection rules (e.g., ``gamma = 90 deg``
+   - Crystallographic cell-angle and stoichiometry selection rules (``gamma = 90 deg``
      multiplicity constraints on ``ABC``, ``AB``, ``AB2``, and elemental ``A``; ``2x2`` Peierls
      and dimerized ``1T'`` area thresholds separating ``Z_mult = 4`` from ``Z_mult = 1``;
      odd-valence-electron Lewis dimerization and orbital-block constraints on hexagonal ``AB``);
    - Deconvolved 2D peak-count and active-column site-multiplicity compatibility against
-     co-columnar eclipsed versus staggered sublayer projections.
+     eclipsed versus staggered sublayer projections.
 
-2. **Element Electronic Descriptors, Context-Aware 3D Sublayer Depth Priors & Heteropolar Bonds**:
-   Provides complete periodic-table descriptors for ``Z = 1..86`` (Pauling electronegativity,
+2. Element Electronic Descriptors, Context-Aware 3D Sublayer Depth Priors, and Heteropolar Bonds:
+   Provides periodic-table descriptors for ``Z = 1..86`` (Pauling electronegativity,
    Cordero covalent radius, periodic group/period/block, valence electron count, common formal
    oxidation state, and 5-tier 2D sublayer shell classification) together with composition-context
    sublayer depth expectations (distinguishing interstitial ``B/C/N`` cores, central ``[M2O2]``
    fluorite/oxyhalide oxide bridges versus terminal MXene ``=O`` caps, mid-layer pnictogens and
-   chalcogens, and outermost monovalent ``H/F/Cl/Br/I`` van der Waals caps) and pairwise 3D
+   chalcogens, and outer monovalent ``H/F/Cl/Br/I`` van der Waals caps) and pairwise 3D
    heteropolar bond targets.
 
-All precomputed statistics and verification tables use ``dev_train_ids`` (``n = 2,766``) exclusively,
-with zero accesses to ``audit_ids`` or ``test`` records.
+Precomputed feature tables in ``build_dev_train_zmult_and_layer_priors`` are generated on the
+``dev_train_ids`` partition (``n = 2,766``).
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ from src.generative.crystal_repr.canonical_crystal import (
     parse_reduced_formula,
 )
 
-# Complete periodic-table table for Z = 1..86:
+# Periodic-table descriptors for Z = 1..86:
 # symbol -> (Z, r_cov_A, pauling_chi, group, period, block_code, valence_e, formal_ox)
 # block_code: 0 = s-block, 1 = p-block, 2 = d-block, 3 = f-block
 ELEMENT_ELECTRONIC_TABLE: Dict[str, Tuple[int, float, float, int, int, int, int, float]] = {
@@ -150,7 +150,7 @@ _MAIN_GROUP_OR_D10 = frozenset(
 )
 _II_VI_D10_METALS = frozenset({"Zn", "Cd", "Hg"})
 
-# Stoichiometries with deterministic single Z_mult across C2DB 2D slabs
+# Stoichiometries with fixed Z_mult across C2DB 2D slabs
 _DETERMINISTIC_Z1_STOICHS = frozenset(
     {"AB2C2", "AB2C2D2", "A2B3", "A2B2C2D3", "A2B3C4", "A2B2C3", "AB2C4", "AB2C5", "AB3C8", "ABC6"}
 )
@@ -202,7 +202,7 @@ HYP_ZMULT_FEATURE_NAMES: Tuple[str, ...] = (
 
 
 def get_element_chem_descriptors(symbol: str) -> Dict[str, float]:
-    """Return physical electronic descriptors for a chemical element symbol."""
+    """Return tabulated electronic and covalent-radius descriptors for an element symbol."""
     z, rcov, chi, grp, per, blk, val_e, ox = ELEMENT_ELECTRONIC_TABLE.get(
         str(symbol), (30, 1.35, 1.80, 12, 4, 2, 2, 2.0)
     )
@@ -219,7 +219,7 @@ def get_element_chem_descriptors(symbol: str) -> Dict[str, float]:
 
 
 def _estimate_formula_half_thickness_A(reduced_counts: Dict[str, int]) -> float:
-    """Analytical half-thickness scale (max |delta_z|) from formula stoichiometry and covalent radii."""
+    """Estimate slab half-thickness (max |delta_z|) from stoichiometry and covalent radii."""
     n_red = sum(reduced_counts.values())
     els = set(reduced_counts.keys())
     rcovs = [ELEMENT_ELECTRONIC_TABLE.get(e, (30, 1.35, 1.8, 12, 4, 2, 2, 2.0))[1] for e in els]
@@ -300,7 +300,7 @@ def compute_species_sublayer_priors(composition: str, z_mult: int = 1) -> Dict[s
                 el_shell[el] = 2
                 el_rel_depth[el] = 0.68 if ("H" in els and len(els & {"F", "Cl", "Br", "I"}) == 0) else 0.40
             elif has_interstitial_bcn and has_tm_or_f:
-                # O-terminated MXene (e.g. Ti3C2O2): O is 100% outermost termination
+                # O-terminated MXene (e.g. Ti3C2O2): O forms the outer surface termination
                 el_shell[el] = 4
                 el_rel_depth[el] = 0.995
             elif has_heavy_chalc and len(els) >= 3:
@@ -462,7 +462,7 @@ def _analytical_zmult_log_priors(
     det_match: Dict[int, int] = {1: 0, 2: 0, 4: 0}
     sym_allowed: Dict[int, int] = {1: 1, 2: 1, 4: 1}
 
-    # Base continuous packing log-likelihood around area_2d / (Z_mult * cov_area_red) ~ 0.67
+    # Log-likelihood around equilibrium packing ratio area_2d / (Z_mult * cov_area_red) ~ 0.67
     for zm in SUPPORTED_Z_MULTS:
         n_cand = zm * n_red
         pack_ratio = area_over_cov / float(zm)
@@ -472,14 +472,14 @@ def _analytical_zmult_log_priors(
             sym_allowed[zm] = 0
         logits[zm] = lp
 
-    # Any reduced formula with >= 7 atoms cannot exceed Z_mult = 1 within the 12-atom C2DB slab bound
+    # Reduced formulas with >= 7 atoms fit within the 12-atom C2DB unit-cell bound only at Z_mult = 1
     if n_red >= 7:
         det_match[1] = 1
         sym_allowed[2] = 0
         sym_allowed[4] = 0
         logits[1] += 8.0
 
-    # Stoichiometry & crystallographic cell-symmetry selection laws
+    # Stoichiometry and 2D cell-angle selection rules
     if stoich in _DETERMINISTIC_Z1_STOICHS:
         det_match[1] = 1
         sym_allowed[2] = 0
@@ -509,7 +509,7 @@ def _analytical_zmult_log_priors(
             logits[4] -= 4.0
     elif stoich == "ABC":
         if is_g90:
-            # All orthogonal Pmmn / P4/nmm ABC slabs carry Z_mult = 2 (6 atoms)
+            # Orthogonal Pmmn / P4/nmm ABC slabs carry Z_mult = 2 (6 atoms)
             det_match[2] = 1
             sym_allowed[1] = 0
             sym_allowed[4] = 0
@@ -546,7 +546,7 @@ def _analytical_zmult_log_priors(
                 logits[2] += 3.6
                 logits[1] -= 1.8
             else:
-                # Square gamma = 90, a == b: Z=1 vs Z=2 cleanly separated at A_2D / A_cov,red = 2.22
+                # Square gamma = 90, a == b: Z=1 vs Z=2 threshold at A_2D / A_cov,red = 2.22
                 if area_over_cov >= 2.22:
                     logits[2] += 5.0
                     logits[1] -= 3.5
@@ -557,7 +557,7 @@ def _analytical_zmult_log_priors(
         sym_allowed[4] = 0
         logits[4] -= 7.5
         if is_g90:
-            # Rectangular Pnma / square P4/nmm AB -> 100% Z_mult = 2 (4 atoms)
+            # Rectangular Pnma / square P4/nmm AB -> Z_mult = 2 (4 atoms)
             det_match[2] = 1
             sym_allowed[1] = 0
             logits[2] += 6.5
@@ -565,7 +565,7 @@ def _analytical_zmult_log_priors(
         else:
             is_all_mg = all(e in _MAIN_GROUP_OR_D10 for e in el_set)
             if not is_all_mg:
-                # Transition-metal / s/f-block hexagonal AB -> 100% Z_mult = 2 (M2X2 double bilayer)
+                # Transition-metal / s/f-block hexagonal AB -> Z_mult = 2 (M2X2 double bilayer)
                 sym_allowed[1] = 0
                 logits[2] += 5.5
                 logits[1] -= 4.5
@@ -593,7 +593,7 @@ def _analytical_zmult_log_priors(
         logits[4] -= 7.0
         logits[2] += 2.4
 
-    # Deconvolved NNLS active-column site-capacity constraint (only on solver n_active_cols, not raw sidelobe peaks)
+    # Penalize candidate multiplicities with fewer atoms than deconvolved active columns
     if n_active_cols is not None and int(n_active_cols) > 0:
         eff_cols = int(n_active_cols)
         for zm in SUPPORTED_Z_MULTS:
@@ -741,7 +741,7 @@ def score_hypothesis_list_zmult(
 
 
 def build_dev_train_zmult_and_layer_priors() -> Dict[str, Any]:
-    """Precompute atom-level sublayer priors and evaluate analytical Z_mult & depth accuracy on dev_train (n=2,766)."""
+    """Precompute atom-level sublayer priors and evaluate Z_mult and depth accuracy on ``dev_train`` (n=2,766)."""
     from src.data_interface.loader import REPO_ROOT
 
     canon_pkl = REPO_ROOT / "src" / "generative" / "crystal_repr" / "outputs" / "dev_train_canonical_crystals.pkl"

@@ -11,8 +11,6 @@ All five merged C2DB STEM contributions on `develop` follow an identical 9-file 
 - `qwen3vl8b_wide_lora` (merged via PR `#49`)
 - `brezelstem` (merged via PR `#53`)
 
----
-
 ## 2. Exact 9-File Contribution Layout and Archive Naming
 
 A complete full-structure C2DB STEM `AI/AtomGen` contribution directory contains `metadata.json`, `run.sh`, and seven single-member `.csv.zip` archives:
@@ -45,8 +43,6 @@ jarvis_leaderboard/contributions/<contribution_name>/
   - Legacy packaging scripts (`brezelstem/make_submission.py` and `hackathon_2.8/leaderboard/make_official.py`) wrote `id,target,prediction` by reading `benchmarks/AI/AtomGen/c2db_stem*.json.zip["test"]` at packaging time, whereas `2,069` contributions across `jarvis_leaderboard` (and `docs/guide/guide.md`) use `id,prediction`.
   - **Mandatory Quarantine Convention**: Emit the two-column header **`id,prediction`** (`lineterminator="\n"`). It is 100% native to `rebuild.py` and guarantees that our inference and packaging scripts never open `benchmarks/AI/AtomGen/*["test"]` or HuggingFace `test["answer"]`.
 
----
-
 ## 3. Accepted POSCAR Serialization and Scalar Extraction Mechanics
 
 ### 3.1 Single-Line `\n`-Escaped VASP5 / JARVIS POSCAR Format
@@ -72,8 +68,6 @@ Critical syntactic invariants verified against `jarvis.io.vasp.inputs.Poscar.fro
 
 ### 3.2 Self-Consistent Scalar Extraction (`stem_{a,b,c,alpha,beta,gamma}`)
 Across all merged full-structure contributions (`brezelstem/make_submission.py` lines 41 & 60–61; `hackathon_2.8/fewshot/make_submission.py` lines 80–84), the six scalar archives are populated directly from the lattice lengths `(a, b, c)` and angles `(alpha, beta, gamma)` of the generated 3D structure (`round(val, 4)` or exact float matching the serialized POSCAR lattice matrix). Verifying `abs(Poscar.from_string(poscar).atoms.lattice.<param> - scalar_csv_val) <= 1e-3` across all 352 IDs guarantees physical self-consistency across all seven files.
-
----
 
 ## 4. `metadata.json`, `run.sh`, and CI Verification (`tests/test_build.py`)
 
@@ -112,8 +106,6 @@ Combining `check_metadata_info_exists()` (`rebuild.py` lines 532–542) and `get
 
 ### 4.2 Reproducible `run.sh` Pattern
 In merged contributions (`brezelstem/run.sh`, `qwen3vl8b_wide_lora/run.sh`), `run.sh` is an executable `#!/usr/bin/env bash` (`set -euo pipefail`) script that clones the public code repository at a pinned commit/tag, sets up dependencies, loads only training-split supervision (or shipped training-only model weights with optional full retraining from the training split) plus test-split inputs `(id, image, question)`, and regenerates all seven `AI-AtomGen-stem*-c2db-test-*.csv.zip` files cleanly in a fresh checkout.
-
----
 
 ## 5. Accurate Rule Framing (Programmatic Checks vs. Challenge Eligibility)
 
