@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Download and SHA256-verify the frozen CondCrystalFlowV2 10-fold bundle.
+"""Download and SHA256-verify the frozen CondCrystalFlowV3 10-fold bundle.
 
 Default release asset URL:
-  https://github.com/akp0008/MicroscopyGPT/releases/download/v2.0.0-atomgen/condcrystalflow_v2_bundle.pkl.gz
+  https://github.com/akp0008/MicroscopyGPT/releases/download/v3.0.0-atomgen/condcrystalflow_v3_bundle.pkl.gz
 
 Override for local clean-checkout verification prior to GitHub Release upload:
-  CONDCRYSTALFLOW_BUNDLE_URL="file:///path/to/condcrystalflow_v2_bundle.pkl.gz"
+  CONDCRYSTALFLOW_BUNDLE_URL="file:///path/to/condcrystalflow_v3_bundle.pkl.gz"
 """
 
 from __future__ import annotations
@@ -21,12 +21,12 @@ import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_BUNDLE_PATH = REPO_ROOT / "src" / "generative" / "model" / "outputs" / "condcrystalflow_v2_bundle.pkl.gz"
+DEFAULT_BUNDLE_PATH = REPO_ROOT / "src" / "generative" / "model" / "outputs" / "condcrystalflow_v3_bundle.pkl.gz"
 DEFAULT_BUNDLE_URL = (
-    "https://github.com/akp0008/MicroscopyGPT/releases/download/v2.0.0-atomgen/condcrystalflow_v2_bundle.pkl.gz"
+    "https://github.com/akp0008/MicroscopyGPT/releases/download/v3.0.0-atomgen/condcrystalflow_v3_bundle.pkl.gz"
 )
-EXPECTED_BUNDLE_SHA256 = "f9c0ca613e69cdd076424142d20f98778ca5f49385bc34978fdd8f2437943792"
-EXPECTED_BUNDLE_BYTES = 585334131
+EXPECTED_BUNDLE_SHA256 = "da35ef980bdf4707216bb52dc393c2cb6efd592408df63b379b8dc9be3c1ddd4"
+EXPECTED_BUNDLE_BYTES = 619079391
 
 
 def sha256_file(path: Path) -> str:
@@ -45,7 +45,7 @@ def _download_with_urllib(url: str, tmp_path: Path) -> None:
         shutil.copyfile(src, tmp_path)
         return
 
-    req = urllib.request.Request(url, headers={"User-Agent": "MicroscopyGPT-GenBundleFetcher/2.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "MicroscopyGPT-GenBundleFetcher/3.0"})
     with urllib.request.urlopen(req, timeout=180) as resp, open(tmp_path, "wb") as out_f:
         total = int(resp.headers.get("Content-Length", "0") or "0")
         downloaded = 0
@@ -142,7 +142,7 @@ def ensure_frozen_generative_bundle(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Download and SHA256-verify frozen CondCrystalFlowV2 bundle.")
+    ap = argparse.ArgumentParser(description="Download and SHA256-verify frozen CondCrystalFlowV3 bundle.")
     ap.add_argument("--bundle", type=str, default=str(DEFAULT_BUNDLE_PATH))
     ap.add_argument("--url", type=str, default="")
     ap.add_argument("--expected-sha256", type=str, default=EXPECTED_BUNDLE_SHA256)

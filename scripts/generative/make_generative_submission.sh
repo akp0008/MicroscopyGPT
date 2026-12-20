@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Clean-checkout 7-archive submission builder for CondCrystalFlowV2-FixedCellRefined.
+# Clean-checkout 7-archive submission builder for CondCrystalFlowV3-DualPoolRefV3.
 # Automatically downloads and SHA256-verifies:
-#   1. Frozen 10-fold generative bundle (`condcrystalflow_v2_bundle.pkl.gz`) when missing;
+#   1. Frozen 10-fold generative bundle (`condcrystalflow_v3_bundle.pkl.gz`) when missing;
 #   2. Pinned HuggingFace test inputs (`knc6/microscopygpt-c2db-stem` @ 0db756fb10712364f3f870e17dea2ae18442ee37,
 #      projecting ONLY columns ["id", "image", "question"]) when missing.
 # Never opens or scores test targets.
@@ -23,7 +23,7 @@ export MKL_NUM_THREADS=1
 export OMP_NUM_THREADS=1
 export PYTHONPATH="${REPO_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
 
-BUNDLE_PATH="${REPO_ROOT}/src/generative/model/outputs/condcrystalflow_v2_bundle.pkl.gz"
+BUNDLE_PATH="${REPO_ROOT}/src/generative/model/outputs/condcrystalflow_v3_bundle.pkl.gz"
 DEFAULT_OUT_DIR="${REPO_ROOT}/contributions/iitr_physics_condcrystalflow"
 MIRROR_OUT_DIR="${REPO_ROOT}/submissions/generative"
 MANIFEST_JSON="${REPO_ROOT}/submissions/generative/submission_manifest_generative.json"

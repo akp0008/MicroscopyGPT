@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# End-to-end training reproduction script for CondCrystalFlowV2-FixedCellRefined (Phase G2/G3).
+# End-to-end training reproduction script for CondCrystalFlowV3-DualPoolRefV3 (v3.0.0-atomgen).
 # Downloads and SHA256-verifies only the pinned HuggingFace training split
 # (`knc6/microscopygpt-c2db-stem` @ 0db756fb10712364f3f870e17dea2ae18442ee37),
-# builds every prerequisite cache strictly from `dev_train_ids` (n=2,766; zero access to
-# official test targets or pre-existing workspace `.pkl` files), trains all 10 Factor-1 v3
-# folds and all 10 CondCrystalFlowV2Net folds (`5 rep_folds + 5 group_folds`), and packs the
-# unified gzip bundle `src/generative/model/outputs/condcrystalflow_v2_bundle.pkl.gz`.
+# builds every v3 prerequisite cache strictly from `dev_train_ids` (n=2,766; zero access to
+# `audit_ids`, official test targets, or pre-existing workspace `.pkl` files), trains all
+# 10 Factor-1 v3 + SurgicalCellArbitersV4 + C5 + ColumnModeFlowV3 + WyckoffPrototypeBankV3 +
+# DirectSlabCRegressorV3 folds (`5 rep_folds + 5 group_folds`), and packs the unified gzip
+# bundle `src/generative/model/outputs/condcrystalflow_v3_bundle.pkl.gz`.
 #
 # Usage:
 #   bash scripts/generative/reproduce_generative_training.sh \
@@ -45,7 +46,7 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     -h|--help)
-      sed -n '4,16p' "$0"
+      sed -n '4,18p' "$0"
       exit 0
       ;;
     *)
@@ -77,7 +78,6 @@ if [ -n "${ISOLATED_WORKDIR}" ]; then
   if [ -d "${SRC_REPO_ROOT}/.git" ]; then
     git -C "${SRC_REPO_ROOT}" archive HEAD | tar -x -C "${WORK_ROOT}"
   fi
-  # Copy tracked/working generative sources and scripts without any binary caches
   for sub in src scripts; do
     mkdir -p "${WORK_ROOT}/${sub}"
     cp -a "${SRC_REPO_ROOT}/${sub}/." "${WORK_ROOT}/${sub}/"
@@ -130,52 +130,63 @@ run_stage() {
   echo "${label} | ${elapsed}s" >> "${TIMING_FILE}"
 }
 
-run_stage "[0/10] Preparing pinned HuggingFace training split (train only, 0db756fb...)..." \
+run_stage "[0/13] Preparing pinned HuggingFace training split (train only, 0db756fb...)..." \
   env OMP_NUM_THREADS=4 "${PYTHON_BIN}" scripts/prepare_dataset.py --split train
 
-run_stage "[1/10] Building locked dev/audit splits (data/splits/splits_v1.json)..." \
+run_stage "[1/13] Building locked dev/audit splits (data/splits/splits_v1.json)..." \
   env OMP_NUM_THREADS=4 "${PYTHON_BIN}" -m src.learning.build_splits
 
-run_stage "[2/10] Extracting static composition & image features (dev_train only)..." \
+run_stage "[2/13] Extracting static composition & image features (dev_train only)..." \
   env OMP_NUM_THREADS=4 "${PYTHON_BIN}" -m src.learning.extract_dev_features
 
-run_stage "[3/10] Extracting Phase 2 B-spline multi-estimator geometry candidates (dev_train only)..." \
+run_stage "[3/13] Extracting Phase 2 B-spline multi-estimator geometry candidates (dev_train only)..." \
   env OMP_NUM_THREADS=4 "${PYTHON_BIN}" -m src.geometry.phase2_candidates
 
-run_stage "[4/10] Extracting crystallographic motif & symmetry descriptors (dev_train only)..." \
+run_stage "[4/13] Extracting crystallographic motif & symmetry descriptors (dev_train only)..." \
   env OMP_NUM_THREADS=4 "${PYTHON_BIN}" -m src.crystallography.motif_and_rules
 
-run_stage "[5/10] Building 2D lattice hypotheses and subpixel peak tokens (dev_train only)..." \
+run_stage "[5/13] Building 2D lattice hypotheses and subpixel peak tokens (dev_train only)..." \
   env OMP_NUM_THREADS=1 "${PYTHON_BIN}" -c \
   "from src.generative.conditioning.evaluate_dev_conditioning import run_dev_conditioning_evaluation; run_dev_conditioning_evaluation(n_workers=${WORKERS})"
 
-run_stage "[6/10] Scoring 2D hypotheses with Cholesky-NNLS VarPro forward model (dev_train only)..." \
+run_stage "[6/13] Building v3 cell observables cache (dev_train_v3_observables.pkl, dev_train only)..." \
+  env OMP_NUM_THREADS=1 "${PYTHON_BIN}" -c \
+  "from src.generative.conditioning.cell_field_v3 import build_dev_train_v3_cache; build_dev_train_v3_cache(n_workers=${WORKERS})"
+
+run_stage "[7/13] Scoring 2D hypotheses with Cholesky-NNLS VarPro forward model (dev_train only)..." \
   env OMP_NUM_THREADS=1 "${PYTHON_BIN}" -m src.generative.refinement.hypothesis_varpro --workers "${WORKERS}"
 
-run_stage "[7/10] Building Phi_cell-aligned 3D training targets (dev_train only)..." \
+run_stage "[8/13] Building Phi_cell and SO(3)-aligned 3D training targets (dev_train only)..." \
   env OMP_NUM_THREADS=1 "${PYTHON_BIN}" -c \
-  "import json, pickle; from pathlib import Path; from src.data_interface.loader import load_train_records; from src.generative.model.alignment import build_aligned_dev_dataset; splits = json.loads(Path('data/splits/splits_v1.json').read_text()); dev_ids = set(splits['dev_train_ids']); dev_recs = [r for r in load_train_records(as_numpy=True) if r.id in dev_ids]; cond = pickle.load(open('src/generative/conditioning/outputs/dev_train_hypotheses_and_peaks.pkl', 'rb')); aligned = build_aligned_dev_dataset(dev_recs, cond, n_workers=${WORKERS}); out = Path('src/generative/model/outputs/dev_train_aligned_phi_v2.pkl'); out.parent.mkdir(parents=True, exist_ok=True); pickle.dump(aligned, open(out, 'wb'), protocol=pickle.HIGHEST_PROTOCOL); print(f'Aligned {len(aligned)} samples to {out}')"
+  "import json, pickle; from pathlib import Path; from src.data_interface.loader import load_train_records; from src.generative.model.alignment import build_aligned_dev_dataset; from scripts.generative.run_g3_cv import _load_or_build_so3_aligned_v2; splits = json.loads(Path('data/splits/splits_v1.json').read_text()); dev_ids = set(splits['dev_train_ids']); dev_recs = [r for r in load_train_records(as_numpy=True) if r.id in dev_ids]; cond = pickle.load(open('src/generative/conditioning/outputs/dev_train_hypotheses_and_peaks.pkl', 'rb')); aligned = build_aligned_dev_dataset(dev_recs, cond, n_workers=${WORKERS}); out_v2 = Path('src/generative/model/outputs/dev_train_aligned_phi_v2.pkl'); out_v2.parent.mkdir(parents=True, exist_ok=True); pickle.dump(aligned, open(out_v2, 'wb'), protocol=pickle.HIGHEST_PROTOCOL); _load_or_build_so3_aligned_v2(out_v2, Path('src/generative/model/outputs/dev_train_aligned_phi_v2_so3.pkl'), n_workers=${WORKERS})"
 
-run_stage "[8/10] Training 10-fold Factor-1 v3 models (5 rep + 5 group, 3-seed bagged)..." \
+run_stage "[9/13] Training 10-fold Factor-1 v3 models (5 rep + 5 group, 3-seed bagged)..." \
   env OMP_NUM_THREADS=1 "${PYTHON_BIN}" scripts/generative/eval_factor1_10fold.py \
   --n-bags 3 --max-workers "${WORKERS}"
 
-run_stage "[9/10] Training 10-fold CondCrystalFlowV2Net models and evaluating OOF (device=${DEVICE}, epochs=${EPOCHS})..." \
-  env OMP_NUM_THREADS=1 "${PYTHON_BIN}" scripts/generative/run_g2_cv.py \
+run_stage "[10/13] Fitting 10-fold SurgicalCellArbitersV4 (SquareScaleArbiter + Edge-On M4X4Y4)..." \
+  env OMP_NUM_THREADS=1 "${PYTHON_BIN}" scripts/generative/eval_cell_arbiters_v4.py \
+  --base-preds src/generative/model/outputs/factor1_v3_10fold_oof_preds.json \
+  --out-preds src/generative/model/outputs/factor1_v4_c4_10fold_oof_preds.json
+
+run_stage "[11/13] Running 10-fold C5 3D forward-STEM competing-cell BIC reranker..." \
+  env OMP_NUM_THREADS=1 "${PYTHON_BIN}" scripts/generative/eval_c5_3d_cell_rerank.py
+
+run_stage "[12/13] Training 10-fold SO(3) ColumnModeFlowV3 + DualPool_RefV3 OOF (device=${DEVICE}, epochs=${EPOCHS})..." \
+  env OMP_NUM_THREADS=1 "${PYTHON_BIN}" scripts/generative/run_g3_cv.py \
   --rep-folds 0,1,2,3,4 --group-folds 0,1,2,3,4 \
   --device "${DEVICE}" \
-  --epochs "${EPOCHS}" --k-noise 1 --batch-size 64 --lr 1.6e-3 \
-  --n-flow-samples 6 --n-ode-steps 28 --top-m-refine 3 \
-  --prior-weight 8.0 --gate-prob-thresh 0.65 --refine-max-iter 35 \
-  --align-workers "${WORKERS}" --refine-workers "${WORKERS}" \
+  --epochs "${EPOCHS}" --batch-size 64 --lr 1.6e-3 \
+  --refine-workers "${WORKERS}" \
   --save-ckpts \
-  --factor1-pkl src/generative/model/outputs/factor1_v3_10fold_oof_preds.json
+  --factor1-json src/generative/model/outputs/factor1_v4_c5_10fold_oof_preds.json
 
-run_stage "[10/10] Packing unified gzipped CondCrystalFlowV2 10-fold bundle..." \
-  "${PYTHON_BIN}" scripts/generative/pack_generative_bundle.py \
+run_stage "[13/13] Packing unified gzipped CondCrystalFlowV3 10-fold bundle..." \
+  env OMP_NUM_THREADS=1 "${PYTHON_BIN}" scripts/generative/pack_generative_bundle.py \
   --factor1-pkl src/generative/model/outputs/factor1_v3_10fold.pkl \
   --flow-dir src/generative/model/outputs \
-  --out-bundle src/generative/model/outputs/condcrystalflow_v2_bundle.pkl.gz
+  --out-bundle src/generative/model/outputs/condcrystalflow_v3_bundle.pkl.gz \
+  --workers 10
 
-echo "Generative training reproduction complete: ${WORK_ROOT}/src/generative/model/outputs/condcrystalflow_v2_bundle.pkl.gz"
+echo "Generative training reproduction complete: ${WORK_ROOT}/src/generative/model/outputs/condcrystalflow_v3_bundle.pkl.gz"
 echo "Stage timings recorded at: ${TIMING_FILE}"
