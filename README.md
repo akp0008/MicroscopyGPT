@@ -4,11 +4,11 @@ Physics-informed crystallographic, forward-modeling, and Dual-View L1 regression
 
 All models are trained from scratch on CPU without external pretrained weights. Every predictive entry point implements `(image, question, composition) -> float`, with record identifiers excluded from model inputs.
 
-> **Full-3D Generative Crystal-Structure Entry (`CondCrystalFlowV2-FixedCellRefined`)**: The standalone conditional Riemannian flow-matching pipeline for generating complete 3D crystal structures (`POSCAR` plus all six derived lattice parameters `a, b, c, alpha, beta, gamma` across the seven `AI/AtomGen` C2DB STEM benchmarks) is available on branch [`gen-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/gen-atomgen) at frozen tag [`v2.0.0-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/v2.0.0-atomgen) ([Release `v2.0.0-atomgen`](https://github.com/akp0008/MicroscopyGPT/releases/tag/v2.0.0-atomgen)). Clean-checkout reproduction:
+> **Full-3D Generative Crystal-Structure Entry (`CondCrystalFlowV3-DualPoolRefV3`, `v3.0.0-atomgen`)**: The standalone conditional flow-matching pipeline for generating complete 3D crystal structures (`POSCAR` plus all six derived lattice parameters `a, b, c, alpha, beta, gamma` across the seven `AI/AtomGen` C2DB STEM benchmarks) is available on branch [`gen-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/gen-atomgen) at frozen tag [`v3.0.0-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/v3.0.0-atomgen) ([Release `v3.0.0-atomgen`](https://github.com/akp0008/MicroscopyGPT/releases/tag/v3.0.0-atomgen); earlier generative checkpoint preserved at [`v2.0.0-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/v2.0.0-atomgen)). Clean-checkout reproduction:
 > ```bash
-> git clone -b v2.0.0-atomgen https://github.com/akp0008/MicroscopyGPT.git && cd MicroscopyGPT
-> pip install -r requirements-generative.txt && bash scripts/generative/make_generative_submission.sh /tmp/repro_gen_archives
-> python3 scripts/generative/verify_generative_archives.py --candidate-dir /tmp/repro_gen_archives --reference-dir contributions/iitr_physics_condcrystalflow
+> git clone -b v3.0.0-atomgen https://github.com/akp0008/MicroscopyGPT.git && cd MicroscopyGPT
+> pip install -r requirements-generative.txt && bash scripts/generative/make_generative_submission.sh /tmp/repro_gen_v3
+> python3 scripts/generative/verify_generative_archives.py --candidate-dir /tmp/repro_gen_v3 --reference-dir contributions/iitr_physics_condcrystalflow
 > ```
 > The frozen scalar-$a$ `CrystVarPro-DualViewL1` entry documented below remains unchanged at tag [`v1.0.2`](https://github.com/akp0008/MicroscopyGPT/tree/v1.0.2).
 
