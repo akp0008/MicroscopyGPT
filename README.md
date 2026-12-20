@@ -4,6 +4,14 @@ Physics-informed crystallographic, forward-modeling, and Dual-View L1 regression
 
 All models are trained from scratch on CPU without external pretrained weights. Every predictive entry point implements `(image, question, composition) -> float`, with record identifiers excluded from model inputs.
 
+> **Full-3D Generative Crystal-Structure Entry (`CondCrystalFlowV2-FixedCellRefined`)**: The standalone conditional Riemannian flow-matching pipeline for generating complete 3D crystal structures (`POSCAR` plus all six derived lattice parameters `a, b, c, alpha, beta, gamma` across the seven `AI/AtomGen` C2DB STEM benchmarks) is available on branch [`gen-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/gen-atomgen) at frozen tag [`v2.0.0-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/v2.0.0-atomgen) ([Release `v2.0.0-atomgen`](https://github.com/akp0008/MicroscopyGPT/releases/tag/v2.0.0-atomgen)). Clean-checkout reproduction:
+> ```bash
+> git clone -b v2.0.0-atomgen https://github.com/akp0008/MicroscopyGPT.git && cd MicroscopyGPT
+> pip install -r requirements-generative.txt && bash scripts/generative/make_generative_submission.sh /tmp/repro_gen_archives
+> python3 scripts/generative/verify_generative_archives.py --candidate-dir /tmp/repro_gen_archives --reference-dir contributions/iitr_physics_condcrystalflow
+> ```
+> The frozen scalar-$a$ `CrystVarPro-DualViewL1` entry documented below remains unchanged at tag [`v1.0.2`](https://github.com/akp0008/MicroscopyGPT/tree/v1.0.2).
+
 ---
 
 ## 1. Task and Inverse Problem
@@ -104,7 +112,7 @@ This prepares only the pinned HuggingFace training split (`--split train`, witho
   - Frozen scientific commit (`v1.0.0-frozen-science`): `988c9e465b0d51157e9288a56e36e93ddd26b5f7`
   - Model bundle release asset (`v1.0.0`): `https://github.com/akp0008/MicroscopyGPT/releases/download/v1.0.0/phase3_model_bundle.pkl` (`SHA256: 968c1cf29f3288540bcb8eb8b2b2ea56b5cc9761a7684d7acd9694e6dee16900`)
   - Initial packaging tag (`v1.0.1`): `de7282617df9d0d712dd4ef0a5f0839bd7ff9f50`
-  - Packaging and documentation correction tag (`v1.0.2`): head of `master` (all 16 frozen `src/` modules, `phase3_model_bundle.pkl`, and `AI-AtomGen-stem_a-c2db-test-mae.csv.zip` with `SHA256: a1d0927688bc324262b3cc514fa5259221e04cf10c15f3da44865b4a20fba446` remain unchanged byte-for-byte).
+  - Packaging and documentation correction tag (`v1.0.2`): `77097b9a9360737e5ada0f554ae020dc277bb5f5` (all 16 frozen `src/` modules, `phase3_model_bundle.pkl`, and `AI-AtomGen-stem_a-c2db-test-mae.csv.zip` with `SHA256: a1d0927688bc324262b3cc514fa5259221e04cf10c15f3da44865b4a20fba446` remain unchanged byte-for-byte).
 
 ---
 
