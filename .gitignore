@@ -15,6 +15,7 @@ venv/
 
 # Bulky binary model bundles & intermediate feature/OOF caches (kept intact on disk; regenerable via scripts/)
 *.pkl
+*.pkl.gz
 *.pickle
 *.joblib
 *.parquet
@@ -26,6 +27,9 @@ venv/
 *.ckpt
 *.h5
 src/*/outputs/*.csv
+src/generative/*/outputs/*.json
+src/generative/*/outputs/*.jsonl
+src/generative/*/outputs/*_preds.json
 notes/crystallography/train_pipeline_verification.jsonl
 
 # Explicitly track official leaderboard contribution & submission artifacts

@@ -1,0 +1,163 @@
+{
+  "phase": "G3_clean_checkout_verification",
+  "branch": "gen-atomgen",
+  "base_commit_master_v1_0_2": "77097b9a9360737e5ada0f554ae020dc277bb5f5",
+  "clean_checkout_dir": "/tmp/clean_gen_checkout_verify",
+  "git_visible_files_copied": 206,
+  "pre_existing_pkl_or_npz_files": 0,
+  "pre_existing_external_dir": false,
+  "pre_existing_data_raw_dir": false,
+  "bundle_bytes": 585334131,
+  "bundle_sha256": "f9c0ca613e69cdd076424142d20f98778ca5f49385bc34978fdd8f2437943792",
+  "hf_test_parquet_sha256_verified": "201cf7642223d581acd99882147585457aa400621c59621974984029f003ea5d",
+  "official_test_targets_read_or_scored": false,
+  "end_to_end_predict_seconds": 194.56,
+  "total_clean_checkout_elapsed_seconds": 205.32,
+  "input_formula_stoichiometry_match_352": "352/352 (100.00%)",
+  "steric_0p5A_valid_352": "352/352 (100.00%)",
+  "covalent_overlap_lt_0p70_352": "5/352 (1.42%)",
+  "predicted_z_mult_distribution_352": {
+    "1": 179,
+    "2": 170,
+    "4": 3
+  },
+  "archive_comparison": {
+    "passed": true,
+    "n_rows": 352,
+    "exact_id_order_match": true,
+    "exact_poscar_match_count": 352,
+    "max_scalar_diffs": {
+      "stem_a": 0.0,
+      "stem_b": 0.0,
+      "stem_c": 0.0,
+      "stem_alpha": 0.0,
+      "stem_beta": 0.0,
+      "stem_gamma": 0.0
+    },
+    "mean_scalar_diffs": {
+      "stem_a": 0.0,
+      "stem_b": 0.0,
+      "stem_c": 0.0,
+      "stem_alpha": 0.0,
+      "stem_beta": 0.0,
+      "stem_gamma": 0.0
+    },
+    "exact_sha_matches": {
+      "AI-AtomGen-stem-c2db-test-rmse.csv.zip": true,
+      "AI-AtomGen-stem_a-c2db-test-mae.csv.zip": true,
+      "AI-AtomGen-stem_b-c2db-test-mae.csv.zip": true,
+      "AI-AtomGen-stem_c-c2db-test-mae.csv.zip": true,
+      "AI-AtomGen-stem_alpha-c2db-test-mae.csv.zip": true,
+      "AI-AtomGen-stem_beta-c2db-test-mae.csv.zip": true,
+      "AI-AtomGen-stem_gamma-c2db-test-mae.csv.zip": true
+    },
+    "candidate": {
+      "archive_dir": "/tmp/clean_gen_checkout_regen_archives",
+      "n_rows": 352,
+      "poscar_parseable_count": 352,
+      "min_cell_volume_A3": 75.3743,
+      "min_atom_count": 2,
+      "max_atom_count": 12,
+      "max_poscar_to_scalar_diff": {
+        "stem_a": 0.0,
+        "stem_b": 0.0,
+        "stem_c": 0.0,
+        "stem_alpha": 0.0,
+        "stem_beta": 0.0,
+        "stem_gamma": 0.0
+      },
+      "poscar_to_scalar_consistent": true,
+      "archives": {
+        "AI-AtomGen-stem-c2db-test-rmse.csv.zip": {
+          "zip_sha256": "364f3c0be858229deb47db4a78ba620865af4a037c80ee4d5665ead957d09670",
+          "csv_sha256": "3b070555e34278e1bebf0f26be38f3780e4f5b4e5f37cc70d9f4b5f0d489efd8",
+          "zip_bytes": 40742
+        },
+        "AI-AtomGen-stem_a-c2db-test-mae.csv.zip": {
+          "zip_sha256": "b2d23b6882d2b1ac956c66016cb1434c29c9caa7b4507431ee25e18cfeee8735",
+          "csv_sha256": "d8b673ab1439254117a60e91d718670aa4361356e63462ab37dc0b1e441d7c7e",
+          "zip_bytes": 5359
+        },
+        "AI-AtomGen-stem_b-c2db-test-mae.csv.zip": {
+          "zip_sha256": "2d0a8a0311f0c87c2875da2d07b1ad26ace4e73e2b2a952d210770bb8a12cfa9",
+          "csv_sha256": "9a85752d3db012e82433e3cffb95ee7efb1ca4fa2cb38a3fd7d36c768aeeaed5",
+          "zip_bytes": 5599
+        },
+        "AI-AtomGen-stem_c-c2db-test-mae.csv.zip": {
+          "zip_sha256": "4aca1561d92e9762513d478382605a4ff5f6f01ec103b343d861e85ca493b27b",
+          "csv_sha256": "c04a414ec98d0f459fe35e71dd40e38b0e101ad88528ba12b273e895bc2f251f",
+          "zip_bytes": 5852
+        },
+        "AI-AtomGen-stem_alpha-c2db-test-mae.csv.zip": {
+          "zip_sha256": "28f6a94d80adcb25803fe34f869517684b308f8d514f840e59ed5409ade9826e",
+          "csv_sha256": "db07d33216658abf4f8ff152f81bf8293ea07b1969406923872d16f7a4965f78",
+          "zip_bytes": 4680
+        },
+        "AI-AtomGen-stem_beta-c2db-test-mae.csv.zip": {
+          "zip_sha256": "954bb0dac0193b35ba24aafd916bccc2746dba95e4a116bd12875d86b5f711c4",
+          "csv_sha256": "db07d33216658abf4f8ff152f81bf8293ea07b1969406923872d16f7a4965f78",
+          "zip_bytes": 4678
+        },
+        "AI-AtomGen-stem_gamma-c2db-test-mae.csv.zip": {
+          "zip_sha256": "cf9e3da0a9b2a15d2b96ac3af68cf1e14710e320ae8e8d842bf641745bae94b0",
+          "csv_sha256": "47ab7fbd98a0220107578024aa6dd38ad5e46f170d7fd5141b5e4c5129194a40",
+          "zip_bytes": 4793
+        }
+      }
+    },
+    "reference": {
+      "archive_dir": "/tmp/clean_gen_checkout_verify/contributions/iitr_physics_condcrystalflow",
+      "n_rows": 352,
+      "poscar_parseable_count": 352,
+      "min_cell_volume_A3": 75.3743,
+      "min_atom_count": 2,
+      "max_atom_count": 12,
+      "max_poscar_to_scalar_diff": {
+        "stem_a": 0.0,
+        "stem_b": 0.0,
+        "stem_c": 0.0,
+        "stem_alpha": 0.0,
+        "stem_beta": 0.0,
+        "stem_gamma": 0.0
+      },
+      "poscar_to_scalar_consistent": true,
+      "archives": {
+        "AI-AtomGen-stem-c2db-test-rmse.csv.zip": {
+          "zip_sha256": "364f3c0be858229deb47db4a78ba620865af4a037c80ee4d5665ead957d09670",
+          "csv_sha256": "3b070555e34278e1bebf0f26be38f3780e4f5b4e5f37cc70d9f4b5f0d489efd8",
+          "zip_bytes": 40742
+        },
+        "AI-AtomGen-stem_a-c2db-test-mae.csv.zip": {
+          "zip_sha256": "b2d23b6882d2b1ac956c66016cb1434c29c9caa7b4507431ee25e18cfeee8735",
+          "csv_sha256": "d8b673ab1439254117a60e91d718670aa4361356e63462ab37dc0b1e441d7c7e",
+          "zip_bytes": 5359
+        },
+        "AI-AtomGen-stem_b-c2db-test-mae.csv.zip": {
+          "zip_sha256": "2d0a8a0311f0c87c2875da2d07b1ad26ace4e73e2b2a952d210770bb8a12cfa9",
+          "csv_sha256": "9a85752d3db012e82433e3cffb95ee7efb1ca4fa2cb38a3fd7d36c768aeeaed5",
+          "zip_bytes": 5599
+        },
+        "AI-AtomGen-stem_c-c2db-test-mae.csv.zip": {
+          "zip_sha256": "4aca1561d92e9762513d478382605a4ff5f6f01ec103b343d861e85ca493b27b",
+          "csv_sha256": "c04a414ec98d0f459fe35e71dd40e38b0e101ad88528ba12b273e895bc2f251f",
+          "zip_bytes": 5852
+        },
+        "AI-AtomGen-stem_alpha-c2db-test-mae.csv.zip": {
+          "zip_sha256": "28f6a94d80adcb25803fe34f869517684b308f8d514f840e59ed5409ade9826e",
+          "csv_sha256": "db07d33216658abf4f8ff152f81bf8293ea07b1969406923872d16f7a4965f78",
+          "zip_bytes": 4680
+        },
+        "AI-AtomGen-stem_beta-c2db-test-mae.csv.zip": {
+          "zip_sha256": "954bb0dac0193b35ba24aafd916bccc2746dba95e4a116bd12875d86b5f711c4",
+          "csv_sha256": "db07d33216658abf4f8ff152f81bf8293ea07b1969406923872d16f7a4965f78",
+          "zip_bytes": 4678
+        },
+        "AI-AtomGen-stem_gamma-c2db-test-mae.csv.zip": {
+          "zip_sha256": "cf9e3da0a9b2a15d2b96ac3af68cf1e14710e320ae8e8d842bf641745bae94b0",
+          "csv_sha256": "47ab7fbd98a0220107578024aa6dd38ad5e46f170d7fd5141b5e4c5129194a40",
+          "zip_bytes": 4793
+        }
+      }
+    }
+  }
+}
