@@ -4,9 +4,10 @@ Software for reconstructing 2D crystal structures and lattice parameters from si
 
 ## 1. Overview and Inputs
 
-This repository maintains two self-contained models trained from scratch on the C2DB STEM training set (`3,155` training records, `352` test records, HuggingFace commit `0db756fb10712364f3f870e17dea2ae18442ee37`):
+This repository maintains self-contained models trained from scratch on the C2DB STEM training set (`3,155` training records, `352` test records, HuggingFace commit `0db756fb10712364f3f870e17dea2ae18442ee37`):
 
-- Full 3D crystal reconstruction (`CondCrystalFlowV3`, `model_name: CondCrystalFlowV3-DualPoolRefV3`, branch [`gen-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/gen-atomgen), tag [`v3.0.1-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/v3.0.1-atomgen), [JARVIS-Leaderboard PR #57](https://github.com/atomgptlab/jarvis_leaderboard/pull/57)): Predicts complete 3D crystal structures in VASP5 `POSCAR` format (`AI-AtomGen-stem-c2db-test-rmse`) and extracts all six lattice scalar archives (`a, b, c, alpha, beta, gamma`) directly from the lattice vectors of those generated structures.
+- **Pure-neural 3D crystal reconstruction (`CrystalFlowNet-V4.0`, `model_name: CrystalFlowNet-V4.0-PureNeural`, branch [`gen-neural`](https://github.com/akp0008/MicroscopyGPT/tree/gen-neural), tag [`v4.0.0-neural`](https://github.com/akp0008/MicroscopyGPT/tree/v4.0.0-neural), [JARVIS-Leaderboard PR #57](https://github.com/atomgptlab/jarvis_leaderboard/pull/57))**: Pure-PyTorch (`torch.nn.Module`) conditional 3D crystal structure generation (`NeuralCellMultiplicityNet` `V1`–`V3.1` + `BlankCompPriorV3.2` + `NeuralMultiModeCrystalFlowModel` + `NeuralSlabCNet`, with zero GBDTs, decision trees, `scikit-learn` estimators, k-NN/empirical formula lookup tables, or stored structural template banks) predicting complete 3D `POSCAR` structures (`AI-AtomGen-stem-c2db-test-rmse`) and extracting all six lattice scalar archives (`a, b, c, alpha, beta, gamma`) directly from `Poscar.from_string`.
+- Historical hybrid 3D checkpoint (`CondCrystalFlowV3`, preserved at branch [`gen-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/gen-atomgen), tag [`v3.0.1-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/v3.0.1-atomgen), superseded on PR #57 by pure-neural `v4.0.0-neural`).
 - Scalar lattice-`a` regression (`CrystVarPro-DualViewL1`, preserved on branch `master` at tag [`v1.0.2`](https://github.com/akp0008/MicroscopyGPT/tree/v1.0.2), [JARVIS-Leaderboard PR #55](https://github.com/atomgptlab/jarvis_leaderboard/pull/55)): Predicts the scalar in-plane lattice constant `a` (`AI-AtomGen-stem_a-c2db-test-mae`).
 
 At inference time, both pipelines take only two inputs per crystal:
@@ -33,12 +34,14 @@ Model development and selection were conducted on the `2,766`-structure developm
 
 Metrics: `Match` is the fraction of structures matched by `pymatgen` `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)` (`352/352` test `POSCAR` outputs parse cleanly with positive volume); `Matched RMSD` is the official `StructureMatcher` normalized root-mean-square displacement averaged over matched structures; lattice parameter errors are mean absolute errors (MAE).
 
-| Release / Split | `n` | Match | Matched RMSD (Med) | `a` MAE (Å) | `a <= 0.01` Å | `b` MAE (Å) | `c` MAE (Å) | `gamma` MAE (°) |
+| Release / Split | `n` | Match | Matched RMSD (`[4dp]` / Med) | `a` MAE (Å) | `a <= 0.01` Å | `b` MAE (Å) | `c` MAE (Å) | `gamma` MAE (°) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `CondCrystalFlowV3` — 5-fold stratified CV (`dev_train`) | `2,766` | `97.69%` | `0.0683` (`0.0402`) | `0.0079` | `91.1%` | `0.0194` | `0.2853` | `0.4624` |
-| `CondCrystalFlowV3` — 5-fold formula-disjoint CV (`dev_train`) | `2,766` | `97.51%` | `0.0714` (`0.0447`) | `0.0074` | `90.6%` | `0.0191` | `0.2838` | `0.4826` |
-| `CondCrystalFlowV3` — secondary training audit subset | `389` | `98.20%` | `0.0752` (`0.0411`) | `0.0089` | `90.75%` (`353/389`) | `0.0211` | `0.2832` | `0.4961` |
-| `CondCrystalFlowV3` — local official-evaluator test (`PR #57`) | `352` | `99.15%` (`349/352`) | `0.0577` (`0.0350`) | `0.0031` | `98.86%` (`348/352`) | `0.0240` | `0.2784` | `0.3580` |
+| **`CrystalFlowNet-V4.0` (`v4.0.0-neural`, pure-neural) — 5-fold stratified CV (`rep_folds`)** | `2,766` | `97.00%` | `0.07358 [0.0736]` (`0.0280`) | `0.00915 [0.0092]` | `97.43%` | `0.02120 [0.0212]` | `0.18256 [0.1826]` | `0.4078` |
+| **`CrystalFlowNet-V4.0` (`v4.0.0-neural`, pure-neural) — 5-fold formula-disjoint CV (`group_folds`)** | `2,766` | `97.07%` | `0.07295 [0.0730]` (`0.0283`) | `0.00974 [0.0097]` | `97.72%` | `0.01945 [0.0195]` | `0.18357 [0.1836]` | `0.3821` |
+| **`CrystalFlowNet-V4.0` (`v4.0.0-neural`, pure-neural) — local official-evaluator test (`PR #57`)** | `352` | `96.31%` (`339/352`) | `0.06368 [0.0637]` (`0.0258`) | `0.01861 [0.0186]` | `98.58%` (`347/352`) | `0.00742 [0.0074]` | `0.16790 [0.1679]` | `0.3352` |
+| `CondCrystalFlowV3` (`v3.0.1-atomgen`, historical) — 5-fold stratified CV (`dev_train`) | `2,766` | `97.69%` | `0.0683` (`0.0402`) | `0.0079` | `91.1%` | `0.0194` | `0.2853` | `0.4624` |
+| `CondCrystalFlowV3` (`v3.0.1-atomgen`, historical) — 5-fold formula-disjoint CV (`dev_train`) | `2,766` | `97.51%` | `0.0714` (`0.0447`) | `0.0074` | `90.6%` | `0.0191` | `0.2838` | `0.4826` |
+| `CondCrystalFlowV3` (`v3.0.1-atomgen`, historical) — secondary training audit subset | `389` | `98.20%` | `0.0752` (`0.0411`) | `0.0089` | `90.75%` (`353/389`) | `0.0211` | `0.2832` | `0.4961` |
 | `CrystVarPro-DualViewL1` (`v1.0.2`, scalar `a` only) — `rep` / `group` CV | `2,766` | — | — | `0.0082` / `0.0085` | `98.0%` / `98.0%` | — | — | — |
 | `CrystVarPro-DualViewL1` (`v1.0.2`, scalar `a` only) — audit / local test (`PR #55`) | `389` / `352` | — | — | `0.0066` / `0.0083` | `98.5%` / `98.0%` | — | — | — |
 
@@ -46,7 +49,23 @@ For `CondCrystalFlowV3` on the test split, `alpha` and `beta` MAEs are `0.0000` 
 
 ## 4. Installation and Reproduction
 
-### Full 3D Crystal Reconstruction (`v3.0.1-atomgen`, All 7 AtomGen Archives)
+### Pure-Neural 3D Crystal Reconstruction (`v4.0.0-neural`, All 7 AtomGen Archives — Active PR #57 Entry)
+
+Tag `v4.0.0-neural` (`d7de6151846d50be7d8da6c6c0db62fb3d006181`, branch `gen-neural`) downloads and SHA256-verifies the pure-PyTorch bundle `crystalflownet_v4_neural_bundle.pt.gz` (`860,302,316` bytes, `SHA256: 83377535bcb5c27ca9225374be26484e1983694fa912302f553d9f712e070274`, zero `scikit-learn`/GBDT/template dependencies):
+
+```bash
+git clone -b v4.0.0-neural https://github.com/akp0008/MicroscopyGPT.git
+cd MicroscopyGPT
+pip install -r requirements-neural.txt
+
+python3 src/neural_gen/compliance/verify_neural_eligibility.py --strict-prose
+bash scripts/neural_gen/make_neural_submission.sh /tmp/repro_neural_v4
+python3 scripts/generative/verify_generative_archives.py \
+  --candidate-dir /tmp/repro_neural_v4 \
+  --reference-dir contributions/iitr_physics_condcrystalflow
+```
+
+### Historical Hybrid 3D Checkpoint (`v3.0.1-atomgen`)
 
 Tag `v3.0.1-atomgen` is an editorial documentation release using the frozen `v3.0.0-atomgen` model bundle (`condcrystalflow_v3_bundle.pkl.gz`, `619,079,391` bytes, `SHA256: da35ef980bdf4707216bb52dc393c2cb6efd592408df63b379b8dc9be3c1ddd4`).
 
@@ -95,6 +114,6 @@ Full scalar training from scratch: `pip install -r requirements-train.txt && bas
 - Primitive-cell reduction sensitivity: Small coordinate perturbations or `Z_mult` errors (`< 0.8%` on `dev_train`) can prevent `pymatgen` primitive-cell reduction from matching centered supercells even when projected column positions agree.
 - Simulated-micrograph calibration: Pixel scale (`0.05` angstrom/px), `[001]` zone-axis alignment, and Gaussian `Z^1.7` contrast assumptions reflect the AtomGPT/JARVIS C2DB simulation setup and require recalibration for experimental STEM images with scan drift or mistilt.
 
-Preserved repository tags: `v1.0.0-frozen-science` (`988c9e46`), `v1.0.2` (`77097b9a`, scalar PR #55), `v2.0.0-atomgen` (`99de1c15`, initial generative release), `v3.0.0-atomgen` (`b8d1ec4e`, frozen 3D generative bundle release), and `v3.0.1-atomgen` (`5097c1bf`, `gen-atomgen` editorial documentation release).
+Preserved repository tags: `v1.0.0-frozen-science` (`988c9e46`), `v1.0.2` (`77097b9a`, scalar PR #55), `v2.0.0-atomgen` (`99de1c15`, initial generative release), `v3.0.0-atomgen` (`b8d1ec4e`, historical hybrid 3D bundle release), `v3.0.1-atomgen` (`5097c1bf`, historical `gen-atomgen` release), and `v4.0.0-neural` (`d7de6151`, pure-neural `CrystalFlowNet-V4.0` release on `gen-neural`, PR #57).
 
 Built on the `knc6/microscopygpt-c2db-stem` dataset (C2DB), JARVIS-Leaderboard (`abe047f2`), AtomGPT (`40fb1bdf`), and JARVIS-Tools (`3b0c9d0f`), with baseline comparisons referencing BrezelSTEM (`da14c52b`) and `hackathon_2.8` (`aeca676b`).
