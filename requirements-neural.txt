@@ -1,0 +1,13 @@
+# Verified Python 3.12.11 environment for CrystalFlowNet-V4-PureNeural
+# (pure-PyTorch training, 10-fold inference, 7-archive packaging, and official pymatgen evaluation).
+# Frozen historical requirements remain unchanged in requirements.txt, requirements-inference.txt,
+# and requirements-generative.txt.
+numpy==1.26.4
+scipy==1.16.2
+pandas==2.3.3
+Pillow==11.3.0
+ase==3.26.0
+torch==2.4.0
+jarvis-tools==2025.5.30
+pymatgen==2025.10.7
+pyarrow==21.0.0

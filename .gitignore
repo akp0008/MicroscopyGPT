@@ -23,13 +23,17 @@ venv/
 *.npz
 *.npy
 *.pt
+*.pt.gz
 *.pth
+*.pth.gz
 *.ckpt
 *.h5
 src/*/outputs/*.csv
 src/generative/*/outputs/*.json
 src/generative/*/outputs/*.jsonl
 src/generative/*/outputs/*_preds.json
+src/neural_gen/*/outputs/*.json
+src/neural_gen/*/outputs/*.jsonl
 notes/crystallography/train_pipeline_verification.jsonl
 
 # Explicitly track official leaderboard contribution & submission artifacts
