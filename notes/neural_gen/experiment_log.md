@@ -204,3 +204,39 @@ All models below are 100% pure-PyTorch `torch.nn.Module` neural networks trained
 - **Single Post-Freeze Official `jarvis_leaderboard` `rebuild.py` Test Evaluation (`n = 352`, strictly post-freeze after bundle + 7 archives verified at `0.0 <= 1e-12` POSCAR-to-scalar consistency, `239.80s` end-to-end on single 5 GiB Quadro P2200, `triaged = 22/352`, `flipped = 1`)**:
   * **3D `stem-c2db-test-rmse`**: **`339/352 (96.31%)` matched**, **`matched rms_dist = 0.06375 [0.0637]`** (`median = 0.02586`), `100.00%` parseable (`352/352`), **`1/352 (0.28%)` covalent overlap (`99.72%` clash-free)**.
   * **6 Scalar `stem_*-c2db-test-mae`**: **`a = 0.01864 [0.0186]`** (`347/352 = 98.58%` within `<=0.01 A`, `349/352 = 99.15%` within `<=0.05 A`), **`b = 0.00742 [0.0074]`**, **`c = 0.16733 [0.1673]`** (`-0.00057 A` vs V4.0), **`alpha = 0.00000 [0.0000]`**, **`beta = 0.00000 [0.0000]`**, **`gamma = 0.33523 [0.3352]`**.
+
+
+---
+
+## 11. `CrystalFlowNet-V5-PureNeural` Full-3,155 Architecture, Nested CV & Post-Freeze Evaluation
+
+Model development and selection used the training split. Earlier releases were evaluated on the official test set; v5.0 was frozen before its own test evaluation. Results were computed locally with the official evaluator and await maintainer validation.
+
+- **Key Architecture & Data Upgrades (`src/neural_gen/models/v5_*.py`, `src/neural_gen/conditioning/v5_orbit_proposals.py`, `src/neural_gen/crystallography/v5_convention_features.py`, `src/neural_gen/refinement/v5_joint_stem_fitter.py`)**:
+  * **Complete Analytical Equivalence-Orbit Proposals (`max_hyps = 28`)**: Generates all Bravais/supercell/centered/shear/swap equivalence orbits with sub-`0.001 A` continuous metric oracle (`< 0.0015 A` across `3,155` training structures) plus 4-quadrant VarPro and `[001]` surface basis-convention & stoichiometry-partition observables (Niggli reduction excess, generalized anisotropic mutual swap indicators, `Z_mult in {1, 2, 4}` legality masks).
+  * **Pure-PyTorch `PLE + SwiGLU` Antisymmetric Orbit Rankers (`V5PairwiseResMLPNet`, `V5PLEFTOrbitNet`) + `V5BlankEdgeNet`**: Embeds continuous crystallographic observables through memory-fused piecewise-linear + periodic numerical encoders (`PiecewiseLinearPeriodicEmbedding`), pairwise antisymmetric orbit tournament blocks (`T_ij = -T_ji` to `0.00e+00`), counterfactual swap/multiplicity margin + Expected-L1 objectives, and Bayes-optimal Minimum-Expected-L1 decoding (`use_delta_ab = False`, `edge_cp_prior_w = 0.0`, `snap_lengths_0p01 = True`).
+  * **Two-Tier Training-Only Validation**:
+    1. **Gate 1 (`dev_train 2,766` -> Out-of-Sample `audit_ids 389`)**: 10-fold `V5PairwiseResMLPNet` trained strictly on `dev_train (2,766)` reached `a_MAE = 0.00311 A`, `b_MAE = 0.00360 A`, `gamma_MAE = 0.2262 deg`, `Z_acc = 99.74% (5/5 Z=4)`, `98.46% <= 0.01 A` on the unseen `389`-crystal `audit_ids` split (vs `0.02026 A` for V4.1), while 10-fold `V5 PoE` achieved `0.01091 A` on zero-formula-overlap `group_folds` (`dev_train 2,766`).
+    2. **Gate 2 (Full `3,155`-Crystal 10-Fold Training across `rep_folds_3155` & `group_folds_3155`)**: Built `data/splits/splits_3155_v5.json` (`5` near-duplicate-grouped `rep_folds_3155` + `5` zero-formula-overlap `group_folds_3155` across all `3,155` official training structures) and trained 10-fold `V5BlankEdgeNet` (`20` models), `V5PairwiseResMLPNet` (`20` models), and `V5PLEFTOrbitNet` (`10` models).
+  * **Training-Only Ablations Rejected by Nested CV**:
+    - Stage-3 3D physics rescoring (`eval_v5_3d_physics_gate1.py`, `w_phys = 0.08..0.50`): degraded `dev_train`, kept `w_phys = 0.0`.
+    - `V5 + V4.1` orbit-projected PoE: degraded `rep_folds_3155` across all `w_v4 = 0.10..0.45` (`0.00869 -> 0.00923..0.00988 A`) and `audit_ids`, kept pure V5 (`w_v4 = 0.0`).
+    - Full-resolution `256x256` antisymmetric swap specialist (`V5RectSwapCNN`, `scripts/neural_gen/train_v5_rect_swap_cnn.py`): improved zero-formula-overlap `group_folds_3155` (`0.01005 -> 0.00951 A`, `b = 0.01809 -> 0.01699 A`), but did not improve `rep_folds_3155` (`4/5` folds picked `w_swap = 0.0`), so the both-scheme nested selection gate retained lean pure V5 `PoE(0.75 pair_resmlp, 0.25 ple_ft)` with `w_swap_cnn = 0.0` and `edge_cp_prior_w = 0.0`.
+- **Stage-2 Reuse & Fast Stage-3 3D Refinement**: Reused the 10-fold proper-`SO(3)` `NeuralMultiModeCrystalFlowModel` (`10` models) and `21`-model `NeuralSlabCNet` trained on `dev_train (2,766)` (evaluated strictly out-of-fold on `dev_train` and strictly out-of-sample on `audit_ids`, `n = 389`), wrapped with dynamic `n_atoms > 12` support (`v5_3d_support.py`) and the visibility-weighted anti-collapse Stage-3 refiner (`v5_joint_stem_fitter.py`, `allow_micro_lattice = False`, `0.000000 A` lattice drift).
+
+| Full-3,155 Evaluation Split | `n` | Match Rate (`StructureMatcher`) | Matched RMSD [4dp] (Median) | Clash-Free Rate | `a` MAE (A) | `b` MAE (A) | `c` MAE (A) | `gamma` MAE (deg) | `Z_mult` Exact (`Z=4`) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `rep_folds_3155` Stage-1 Nested OOF | 3,155 | — | — | — | 0.00946 | 0.01930 | — | 0.3281 | 99.37% (`39/40`) |
+| `group_folds_3155` Stage-1 Nested OOF | 3,155 | — | — | — | 0.01065 | 0.01951 | — | 0.3338 | 99.52% (`39/40`) |
+| 10-Fold Combined 2-Partition OOF (`rep+grp`) | 3,155 | — | — | — | 0.00903 | 0.01811 | — | 0.3173 | 99.46% (`39/40`) |
+| **`rep_folds_3155` 3D OOF (`all_3155`)** | **3,155** | **96.29% (`3,038/3,155`)** | **0.07194 [0.0719] (0.02685)** | **96.17%** | **0.00869** | **0.01930** | **0.18737** | **0.3189** | **99.37% (`39/40`)** |
+| `rep_folds_3155` 3D OOF (`dev_2766` / `audit_389`) | 2,766 / 389 | 96.28% / 96.40% | 0.07118 / 0.07733 | 96.09% / 96.66% | 0.00953 / 0.00272 | 0.02030 / 0.01219 | 0.18461 / 0.20699 | 0.3221 / 0.2956 | 99.35% / 99.49% |
+| **`group_folds_3155` 3D OOF (`all_3155`)** | **3,155** | **96.42% (`3,042/3,155`)** | **0.07156 [0.0716] (0.02755)** | **96.61%** | **0.01005** | **0.01809** | **0.18325** | **0.3170** | **99.52% (`39/40`)** |
+| `group_folds_3155` 3D OOF (`dev_2766` / `audit_389`) | 2,766 / 389 | 96.42% / 96.40% | 0.07054 / 0.07883 | 96.82% / 95.12% | 0.01065 / 0.00578 | 0.01883 / 0.01280 | 0.18042 / 0.20337 | 0.3192 / 0.3008 | 99.53% / 99.49% |
+
+- **Frozen `CrystalFlowNet-V5-PureNeural` Bundle & Single Post-Freeze Official Evaluation**:
+  * Bundle `crystalflownet_v5_neural_bundle.pt.gz`: `404.02 MiB` (`423,648,912` bytes), `SHA256 = 54176b1059d96a61e481695180fe0c5df31a5910cc6024e42214726e66ec6d53`, `114,250,819` pure-PyTorch floating parameters across `V5BlankEdgeNet=20`, `V5PairwiseResMLPNet=20`, `V5PLEFTOrbitNet=10`, `Flow=10`, `SlabC=21` (`81` neural models total); neural eligibility PASS (`0` violations, `0` prose hits) and clean-room originality PASS (`0` overlaps).
+  * End-to-end target-free 352-test archive generation (`scripts/neural_gen/predict_v5_submission.py`): `297.09s` on a single 5 GiB Quadro P2200 GPU, `352/352 (100.0%)` parseable `POSCAR`s, `0.00000000` POSCAR-to-scalar discrepancy across all 6 lattice scalar archives.
+  * **Single Post-Freeze Official `jarvis_leaderboard/rebuild.py` Local Test Evaluation (`n = 352`)**:
+    - **3D `stem-c2db-test-rmse`**: **`338 / 352 (96.02%)` matched**, **`matched rms_dist = 0.06476 [0.0648]`** (`median = 0.02489`), `100.00%` parseable (`352/352`), **`96.59%` (`340/352`) clash-free** (`12/352 = 3.41%` covalent overlap).
+    - **6 Scalar `stem_*-c2db-test-mae`**: **`a = 0.00307 [0.0031]`** (`350/352 = 99.43%` within `<= 0.01 A`, `351/352 = 99.72%` within `<= 0.05 A`), **`b = 0.00421 [0.0042]`**, **`c = 0.15156 [0.1516]`**, **`alpha = 0.00000 [0.0000]`**, **`beta = 0.00000 [0.0000]`**, **`gamma = 0.28125 [0.2813]`**.
