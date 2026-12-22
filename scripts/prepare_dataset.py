@@ -5,19 +5,22 @@ Pinned HuggingFace Dataset Revision:
   Repository: knc6/microscopygpt-c2db-stem
   Commit SHA: 0db756fb10712364f3f870e17dea2ae18442ee37
 
-Pinned Split Parquets & SHA256 Digests:
+Pinned Split Parquets and SHA-256 Digests:
   - test (`data/test-00000-of-00001.parquet`, 352 rows):
       SHA256 = 201cf7642223d581acd99882147585457aa400621c59621974984029f003ea5d
   - train (`data/train-00000-of-00001.parquet`, 3,155 rows):
       SHA256 = f42c8853b99fac8c1d114baa1621f220171a6e4ee7967cf0b0ce5538df2cdddd
 
-Split Separation:
-  - `--split train` downloads and verifies only `train-00000-of-00001.parquet`
-    (`3,155` records) for training reproduction and does not download the test split.
-  - `--split test` downloads `test-00000-of-00001.parquet`, projects only columns
-    `["id", "image", "question"]` via `pyarrow.parquet.read_table(...)` (omitting
-    `answer` and `messages`), and writes `data/raw/extracted/test_inputs.jsonl`
-    plus `data/raw/extracted/test_images/*.png` for `load_test_inputs()`.
+Split Extraction Behavior:
+  - `--split train` downloads and verifies `train-00000-of-00001.parquet` (`3,155` rows)
+    and writes `data/raw/extracted/train_records.jsonl` plus `train_images/*.png`.
+  - `--split test` downloads and verifies `test-00000-of-00001.parquet` (`352` rows),
+    projects only columns `["id", "image", "question"]` via `pyarrow.parquet.read_table(...)`
+    (omitting `answer` and `messages`), and writes `data/raw/extracted/test_inputs.jsonl`
+    plus `test_images/*.png` for `load_test_inputs()`.
+
+CLI usage:
+  python scripts/prepare_dataset.py --split {test,train,all} [--raw-dir data/raw] [--force]
 """
 
 import argparse
@@ -99,7 +102,7 @@ def _download_file(url: str, dest: Path, expected_sha256: str) -> Path:
     if actual != expected_sha256:
         tmp.unlink(missing_ok=True)
         raise RuntimeError(
-            f"Parquet SHA256 mismatch for {dest.name}!\n"
+            f"Parquet SHA256 mismatch for {dest.name}.\n"
             f"  Expected: {expected_sha256}\n"
             f"  Actual:   {actual}"
         )
@@ -127,7 +130,7 @@ def _check_extracted_split_ready(extracted_dir: Path, split: str) -> bool:
         for ln in lines:
             row = json.loads(ln)
             if forbidden.intersection(row.keys()):
-                raise RuntimeError(f"QUARANTINE VIOLATION in existing {jsonl_p}: {forbidden.intersection(row.keys())}")
+                raise RuntimeError(f"Unexpected target keys in existing {jsonl_p}: {forbidden.intersection(row.keys())}")
             img_p = extracted_dir / row["image_relpath"]
             if not img_p.exists() or img_p.stat().st_size < 64:
                 return False
@@ -143,8 +146,7 @@ def _find_python_with_pyarrow() -> Optional[str]:
         candidates.append(env_py)
     candidates.extend([
         sys.executable,
-        "/home/ayush/envs/mlip_arena/bin/python",
-        shutil.which("python3") or "",
+                shutil.which("python3") or "",
         "/usr/local/bin/python3",
         "/usr/bin/python3",
     ])
@@ -163,7 +165,7 @@ def _find_python_with_pyarrow() -> Optional[str]:
         )
         if res.returncode == 0:
             return str(p)
-    # Second pass: pyarrow alone is enough because PNG bytes in HF parquet already carry lossless PNG headers
+    # Fallback: pyarrow alone suffices because HuggingFace parquet image bytes retain PNG headers
     seen.clear()
     for cand in candidates:
         if not cand or cand in seen:
@@ -205,10 +207,10 @@ def _write_png_bytes(img_struct: Any, out_png: Path) -> Optional[str]:
 
 def _extract_parquet_in_process(split: str, parquet_path: Path, extracted_dir: Path) -> None:
     import pyarrow.parquet as pq
-    from src.data_interface.loader import parse_composition_from_question, parse_structure_caption
+    from src.crystalflownet.data.loader import parse_composition_from_question, parse_structure_caption
 
     if split == "test":
-        # STRICT QUARANTINE: project ONLY ["id", "image", "question"]; NEVER read "answer" or "messages"!
+        # Project only input columns ["id", "image", "question"] for the test split (omitting answer/messages)
         table = pq.read_table(parquet_path, columns=["id", "image", "question"])
         assert table.column_names == ["id", "image", "question"]
         rows_py = table.to_pylist()
@@ -287,7 +289,7 @@ def prepare_split(split: str, raw_dir: Path, force: bool = False) -> None:
         return
 
     if split == "test":
-        pq_dest = raw_dir / "_quarantine_do_not_read" / "test-00000-of-00001.parquet"
+        pq_dest = raw_dir / "huggingface" / "test-00000-of-00001.parquet"
         _download_file(TEST_PARQUET_URL, pq_dest, EXPECTED_TEST_PARQUET_SHA256)
     elif split == "train":
         pq_dest = raw_dir / "hf_snapshot" / "data" / "train-00000-of-00001.parquet"
@@ -308,7 +310,7 @@ def prepare_split(split: str, raw_dir: Path, force: bool = False) -> None:
         if not helper_py:
             raise RuntimeError(
                 "pyarrow is required to unpack the HuggingFace Parquet file, and no Python interpreter "
-                "with `pyarrow` was found. Install dependencies via `pip install -r requirements-inference.txt`."
+                "with `pyarrow` was found. Install dependencies via `pip install -r requirements.txt`."
             )
         print(f"[prepare_dataset] Delegating Parquet column projection to {helper_py}...", flush=True)
         subprocess.run(

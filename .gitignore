@@ -1,8 +1,3 @@
-# Upstream reference repositories & downloaded raw/quarantined dataset files (regenerable, kept on disk)
-external/
-data/raw/
-
-# Python bytecode, virtualenvs & test/editor caches
 __pycache__/
 *.py[cod]
 *$py.class
@@ -13,29 +8,23 @@ __pycache__/
 venv/
 .DS_Store
 
-# Bulky binary model bundles & intermediate feature/OOF caches (kept intact on disk; regenerable via scripts/)
+# Local datasets, checkpoints, and outputs
+external/
+data/raw/
+data/processed/
+data/cache/
+data/checkpoints/
+outputs/
 *.pkl
 *.pkl.gz
 *.pickle
-*.joblib
 *.parquet
-*.csv.gz
 *.npz
 *.npy
 *.pt
 *.pt.gz
 *.pth
-*.pth.gz
 *.ckpt
-*.h5
-src/*/outputs/*.csv
-src/generative/*/outputs/*.json
-src/generative/*/outputs/*.jsonl
-src/generative/*/outputs/*_preds.json
-src/neural_gen/*/outputs/*.json
-src/neural_gen/*/outputs/*.jsonl
-notes/crystallography/train_pipeline_verification.jsonl
+submission_manifest.json
 
-# Explicitly track official leaderboard contribution & submission artifacts
 !contributions/**
-!submissions/**

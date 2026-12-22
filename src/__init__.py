@@ -1,1 +1,1 @@
-"""MicroscopyGPT C2DB STEM lattice-a package."""
+"""CrystalFlowNet package."""
