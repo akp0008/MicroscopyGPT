@@ -44,7 +44,7 @@ from src.crystalflownet.simulation.lattice_refinement import VariableWidthSTEMRe
 MAX_CLUSTER_HYPS: int = 20
 PX_SCALE_A: float = 0.05
 
-# Standard textbook Shannon effective ionic radii (angstroms) for common 2D anions & s-block cations
+# Standard textbook Shannon effective ionic radii (Å) for common 2D anions & s-block cations
 ANION_IONIC_RADII_A: Dict[str, float] = {
     "H": 1.30,
     "F": 1.33,
@@ -219,7 +219,7 @@ def cluster_deduplicate_hypotheses_np(
     tol_ab_A: float = 0.014,
     tol_gamma_deg: float = 1.5,
 ) -> Dict[str, Any]:
-    """Torch-free NumPy mirror of `cluster_deduplicate_hypotheses` in `neural_cell_net_v3.py`."""
+    """Torch-free NumPy mirror of `cluster_deduplicate_hypotheses` in `src/crystalflownet/models/cell_periodic_features.py`."""
     n_raw = len(hyp_dicts)
     if n_raw == 0:
         return {
@@ -1104,8 +1104,9 @@ def extract_invrender_cluster_features(
             continue
 
         rank_i = sel_reps[rep_ci]
-        # Analytical steric Z_mult window: includes best-packing Z plus all
-        # physically conceivable Z in [0.18, 3.00] for top-3 lattices and [0.28, 2.45] for ranks 4-5
+        # Analytical steric Z_mult window: includes best-packing Z plus all Z whose
+        # heavy-atom per-cation-layer packing eta_heavy_per_catlayer lies in [0.18, 3.00]
+        # (ranks 0-2) or [0.28, 2.45] with u_self_min >= 0.68 (ranks 3-4)
         sts_rep = {zv: ster_by_rep_z[(rep_ci, zv)] for zv in Z_MULT_CLASSES}
         best_pack_z = min(
             Z_MULT_CLASSES,

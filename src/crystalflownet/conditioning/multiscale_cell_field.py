@@ -2,7 +2,7 @@
 
 Computes an 8-channel periodic unit-cell conditioning tensor, 39 symmetry and sublattice observables,
 and per-species radiometric visibility estimates from a simulated HAADF-STEM micrograph
-(`Surface([0, 0, 1])` projection at `0.05` A/px) and reduced chemical formula:
+(`Surface([0, 0, 1])` projection at `0.05` Å/px) and reduced chemical formula:
 
   1. `CellFieldConditioningV3` (`phi_cell_v3` of shape `(8, 32, 32)`, `float32` on `[0, 1)^2`):
        [0] `haadf_folded`       in `[0, 1]` (multi-repeat B-spline folded HAADF intensity)
@@ -610,9 +610,10 @@ def extract_image_hypotheses_v3_observables(
     is_low_signal: Optional[bool] = None,
     grid_size: int = 32,
 ) -> Dict[str, Any]:
-    """Compute `(N_hyps, 39)` v3 observable matrix + primary `CellFieldConditioningV3` from `(img_uint8, composition)`.
+    """Compute `(N_hyps, 39)` cell-field observable matrix and primary `CellFieldConditioningV3` from `(img_uint8, composition)`.
 
-    Reuses a single `ContinuousTranslationScorer` across all hypotheses of the image (`~8 ms` total).
+    Reuses a single `ContinuousTranslationScorer` across all hypotheses of the image to share
+    the precomputed B-spline image representation.
     """
     arr = _prepare_image_float(np.asarray(img_uint8))
     sc = ContinuousTranslationScorer(arr)
@@ -653,7 +654,7 @@ def extract_image_hypotheses_v3_observables(
             "visibility_info": vis_info,
         }
 
-    # Deduplicate near-identical `(va_rc_px, vb_rc_px)` (e.g. 0.01 A grid-snapped copies) to avoid redundant FFTs
+    # Deduplicate near-identical `(va_rc_px, vb_rc_px)` (e.g. 0.01 Å grid-snapped copies) to avoid redundant FFTs
     computed_vecs: List[Tuple[Tuple[float, float], Tuple[float, float], np.ndarray]] = []
     for idx_h, h in enumerate(hyp_list):
         va_t = (float(h["va_rc_px"][0]), float(h["va_rc_px"][1]))

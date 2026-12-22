@@ -12,7 +12,7 @@ Components:
      Permutation-equivariant ``PLE + SwiGLU`` and antisymmetric pairwise tournament rescorer
      over top-K (``K <= 8``) competing 3D candidates using the 48-dim 3D forward-STEM, ``D4``
      dihedral, 3D translational-redundancy / buckled-glide, and Pauling bond-valence
-     diagnostics from ``v5_joint_stem_fitter.py``.
+     diagnostics from ``src/crystalflownet/simulation/coordinate_refiner.py``.
 """
 
 from __future__ import annotations
@@ -606,8 +606,8 @@ def predict_slab_c_ensemble_safe(
 ) -> np.ndarray:
     """Predict median slab `c`-axis across any mix of `TorchV5SlabCTrainer` / `TorchNeuralSlabCTrainer`.
 
-    Adapts `glob_raw` feature width (`16` vs `30`) to each checkpoint's scaler and protects
-    legacy `MAX_ATOMS = 12` trainers when `n_atoms > 12` by retaining the 12 outermost atoms
+    Adapts `glob_raw` feature width (`16` vs `30`) to each checkpoint's scaler and supports
+    fixed-size `MAX_ATOMS = 12` trainers when `n_atoms > 12` by retaining the 12 outermost atoms
     (preserving exact `h_slab = max(dz) - min(dz)` and outer-layer radii).
     """
     g_arr = np.asarray(glob_raw, dtype=np.float32)

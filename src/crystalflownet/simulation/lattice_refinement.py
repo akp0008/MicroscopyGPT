@@ -1,20 +1,20 @@
-"""Direction D: Joint Lattice + Compact K-Column Motif Variable-Projection Refinement.
+"""Joint 2D lattice and K-column periodic motif variable-projection refinement.
 
-Implements physics-based forward-model refinement directly in pixel space using
-``FastSTEMRenderer`` (matching exact ``vision_dataset.py`` / ``STEMConv`` physics):
+Implements pixel-space forward-model refinement using ``FastSTEMRenderer``
+(``0.05 A/px``, ``Z^1.7`` ``STEMConv`` probe and clipped-Gaussian artifact model):
 
-1. Fast Cholesky-reduced NNLS variable projection for linear column intensities
-   ``w_k >= 0`` and background ``b`` (30 us solve on ``(K+1) x (K+1)``).
-2. Continuous Fourier-space effective kernel width ``sigma_px`` (around ``1.0 px``
-   matching ``gaussian_filter(sigma=1)`` on top of the ``STEMConv`` Gaussian+Lorentzian probe).
-3. Exact analytical Fourier-Kaufman Variable Projection Jacobian inside outer
-   Trust-Region Reflective Levenberg-Marquardt (``scipy.optimize.least_squares``)
-   jointly over ``(v1, v2, origin, motif_positions, kernel_width)`` (~200-350 ms/image!).
-4. Folded-residual weak-Z column discovery (averages unit-cell residuals across repeats
-   to reveal faint light-atom columns like O, S, C, N, B at high SNR).
-5. Complexity-regularized motif selection + strict withheld-half-image cross-prediction
-   (fit motif positions + weights strictly on left/top half -> predict right/bottom half)
-   so an over-flexible motif cannot absorb a half-period or wrong-multiplicity lattice.
+1. Cholesky-reduced NNLS variable projection for linear column intensities
+   ``w_k >= 0`` and background ``b`` on a ``(K + 1) x (K + 1)`` normal system.
+2. Continuous Fourier-space effective Gaussian kernel width ``sigma_px`` (around ``1.0 px``
+   on top of the ``STEMConv`` Gaussian+Lorentzian probe).
+3. Analytical Fourier-Kaufman Variable Projection Jacobian inside Trust-Region
+   Reflective Levenberg-Marquardt (``scipy.optimize.least_squares``) jointly over
+   ``(v1, v2, origin, motif_positions, kernel_width)`` in ``(row, col)`` pixel units.
+4. Folded-residual weak-Z column discovery averaging unit-cell residuals across periodic
+   repeats to locate low-atomic-number columns (e.g., O, S, C, N, B).
+5. Complexity-regularized BIC scoring and withheld-half-image cross-prediction
+   (fitting motif positions and weights on the left/top half and evaluating on the
+   disjoint right/bottom half) to guard against sub-period or wrong-multiplicity overfitting.
 """
 
 import time
@@ -262,7 +262,7 @@ class VariableWidthSTEMRenderer(FastSTEMRenderer):
         deriv_specs.append(F_pred * np.float32(-4.0 * (np.pi ** 2) * sigma) * self._q2)
         col_map.extend(["orig_y", "orig_x", "sigma"])
 
-        # Motif columns k = 1.K-1: dPhi_k/dy and dPhi_k/dx
+        # Motif columns k = 1..K-1: dPhi_k/dy and dPhi_k/dx
         for k in range(1, K):
             deriv_specs.append(F_cols[k] * self._neg_2pi_i_fy)
             deriv_specs.append(F_cols[k] * self._neg_2pi_i_fx)
@@ -674,8 +674,10 @@ def strict_half_image_cross_predict(
     max_cols: int = 8,
     inset: int = 12,
 ) -> Dict[str, float]:
-    """Strict anti-overfitting test: fit motif positions + weights ONLY on left/top half,
-    then evaluate blind on the withheld right/bottom half!
+    """Withheld-half cross-prediction test for periodic motif generalization.
+
+    Fits motif positions and weights on the left (resp. top) interior half and evaluates
+    RMSE and R^2 on the disjoint right (resp. bottom) interior half.
     """
     if renderer is None:
         renderer = VariableWidthSTEMRenderer()

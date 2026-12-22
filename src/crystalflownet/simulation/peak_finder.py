@@ -184,7 +184,7 @@ def _place_atoms_from_peaks_and_field(
             min_ratio = np.min(ratio_p, axis=1)
             scores -= 4.0 * np.maximum(0.0, 0.55 - min_ratio) ** 2
 
-            # Prefer positions within covalent reach (0.60.1.05 R_ij) of opposite-polarity partners
+            # Prefer positions within covalent reach (0.60..1.05 R_ij) of opposite-polarity partners
             opp_mask = np.array([is_an[j] != is_an[idx] for j in placed_indices], dtype=bool)
             if np.any(opp_mask):
                 opp_min = np.min(ratio_p[:, opp_mask], axis=1)
@@ -196,7 +196,7 @@ def _place_atoms_from_peaks_and_field(
         uv[idx] = grid_uv[best_g]
         placed_indices.append(idx)
 
-    # Pure physics 3D buckling initialization from 2D projected bond shortening + co-columnar separation
+    # 3D out-of-plane buckling initialization from 2D projected bond shortening and co-columnar separation
     # Keep cations near midplane (z = 0) and buckle anions out-of-plane to achieve ~0.96*(r_i + r_j)
     anion_counter = 0
     for idx in order:

@@ -42,7 +42,7 @@ HYP_AUX_V3_DIM = 21
 PAIR_SYM_DIM = 12
 PAIR_DIR_DIM = 18
 
-# Index of `varpro_bic_score` inside 60-dim phys_mat (penalizes K=8 2x2 supercells; zeroed in V3)
+# Index of `varpro_bic_score` inside 60-dim phys_mat (penalizes K=8 2x2 supercells; zeroed before scoring)
 VARPRO_BIC_PHYS_IDX = 56
 
 # Indices inside hyp_feat (11 geom + 60 phys = 71 dims) corresponding to directional (u vs v) swap-antisymmetric cues
@@ -613,7 +613,7 @@ class NeuralCompRegimePriorNet(nn.Module):
         elem_feat: torch.Tensor,
         elem_mask: torch.Tensor,
         fr_norm: torch.Tensor,      # (B, form_dim + reg_dim) standardized
-        scale_A: torch.Tensor,      # (B,) covalent bond-sum scale in [1.8, 6.0] A
+        scale_A: torch.Tensor,      # (B,) covalent bond-sum scale in [1.8, 6.0] Å
     ) -> Dict[str, torch.Tensor]:
         h_c, _ = self.comp_enc(elem_z, elem_feat, elem_mask)
         h_f = self.feat_enc(fr_norm)
@@ -640,7 +640,7 @@ class NeuralCompRegimePriorNet(nn.Module):
 
 
 class TorchNeuralCompRegimePriorTrainer:
-    """Fast GPU trainer for `NeuralCompRegimePriorNet`."""
+    """GPU trainer for `NeuralCompRegimePriorNet`."""
 
     def __init__(
         self,
@@ -1066,7 +1066,7 @@ class NeuralCellMultiplicityNetV3(nn.Module):
     @staticmethod
     def _compute_clean_pairwise(
         hyp_abg: torch.Tensor,
-        hyp_aux: torch.Tensor,  # (B, M, 15): [ncc, vp_rmse, c_center, align_va_row, pg_mu, pg_mv, pg_gu, pg_gv, odd_u, odd_v, surf_sign, eta1, eta2, eta4, align_vb_col]
+        hyp_aux: torch.Tensor,  # (B, M, 21) raw physics auxiliary matrix (columns 0..10 used for pairwise edges)
         hyp_mask: torch.Tensor,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         B, M, _ = hyp_abg.shape
@@ -1153,7 +1153,7 @@ class NeuralCellMultiplicityNetV3(nn.Module):
         comp_prior: torch.Tensor,   # (B, 11 or 13): [a, b, area, p_aniso, p_a_gt_b, g90, g120, gobl, pz1, pz2, pz4(, sig_a, sig_b)]
         hyp_feat: torch.Tensor,     # (B, M, 71) standardized
         hyp_abg: torch.Tensor,      # (B, M, 3) raw
-        hyp_aux: torch.Tensor,      # (B, M, 21) raw clean physics
+        hyp_aux: torch.Tensor,      # (B, M, 21) raw physics auxiliary features
         hyp_mask: torch.Tensor,
         cp_drop_mask: Optional[torch.Tensor] = None,  # (B,) bool: drops comp_prior modality during training
     ) -> Dict[str, torch.Tensor]:
@@ -1483,7 +1483,7 @@ def decode_clustered_cell_proposals(
     use_delta_ab: bool = False,
     snap_0p01: bool = True,
 ) -> Dict[str, Any]:
-    """Decode self-consistent Top-K proposals via `cluster_l1_dedup` over `(0.014 A, 1.5 deg)` clusters."""
+    """Decode self-consistent Top-K proposals via `cluster_l1_dedup` over `(0.014 Å, 1.5 deg)` clusters."""
     n_h = len(cluster_hyps)
     if is_low_signal or n_h == 0:
         a_d = float(np.clip(comp_prior_v3[0], 1.8, 16.0))

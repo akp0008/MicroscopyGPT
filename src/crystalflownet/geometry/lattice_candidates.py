@@ -69,9 +69,9 @@ def _polish_1d_axis_multilag(
     is_row_axis: bool,
     max_mult: int = 5,
 ) -> Tuple[float, float, float]:
-    """Multi-lag WLS B-spline polish strictly along vertical rows `(drow, 0)` or horizontal cols `(0, dcol)`.
+    """Multi-lag WLS B-spline polish along vertical rows ``(drow, 0)`` or horizontal columns ``(0, dcol)``.
 
-    Returns `(polished_period_px, zncc_1x, nrmse_1x)`.
+    Returns ``(polished_period_px, zncc_1x, nrmse_1x)``.
     """
     q_var = scorer.est_noise_diff_var
     ms: List[float] = []
@@ -155,10 +155,10 @@ def _joint_hexagonal_120_fit(
     scorer: ContinuousTranslationScorer,
     a_px_seed: float,
 ) -> Tuple[Optional[float], float]:
-    """Joint 3-axis 120°/60° hexagonal WLS fit across `(a, 0)`, `(a/2, +-sqrt(3)/2 a)`, `(0, sqrt(3)a)` & multi-lags.
+    """Joint 3-axis 120°/60° hexagonal WLS fit across ``(a, 0)``, ``(a/2, +-sqrt(3)/2 a)``, ``(0, sqrt(3)a)``, and multi-lags.
 
-    Averages independent row and column noise across all 3 hexagonal symmetry directions simultaneously!
-    Returns `(a_hex_A, mean_zncc)` or `(None, -1.0)` if image fails 60° hexagonal consistency.
+    Averages independent row and column noise across all three hexagonal symmetry axes simultaneously.
+    Returns ``(a_hex_A, mean_zncc)`` or ``(None, -1.0)`` if the image fails 60° hexagonal consistency.
     """
     if a_px_seed < 16.0 or a_px_seed > 235.0:
         return None, -1.0
@@ -221,7 +221,7 @@ def generate_phase2_candidates(
 
     Args:
         img_uint8: 256x256 STEM image (`uint8` ndarray or `PIL.Image`).
-        composition: Chemical formula string from prompt (e.g. `'MoSeS'`, `'FeSe'`, `'SbS'`).
+        composition: Chemical formula string (e.g. ``'MoSeS'``, ``'FeSe'``, ``'SbS'``).
 
     Returns:
         Dictionary with image-level physical measurements (`s_a`, `s_b`, `s_gamma_deg`, `b_vis`,
@@ -555,8 +555,8 @@ def generate_phase2_candidates(
     row_seed_px = _seed_1d(zncc_surf[cy:, cx], valid_surf[cy:, cx])
     col_seed_px = _seed_1d(zncc_surf[cy, cx:], valid_surf[cy, cx:])
 
-    # Also check shortest lattice combination m*u1 + n*u2 strictly along rows (|dcol| <= sin(3.8°)*L)
-    # and strictly along cols (|drow| <= sin(3.8°)*L) in case 1D line ZNCC had a large period.
+    # Also check shortest lattice combination m*u1 + n*u2 aligned with rows (|dcol| <= sin(3.8°)*L)
+    # and aligned with columns (|drow| <= sin(3.8°)*L) in case 1D line ZNCC had a large period.
     lat_row_vec_rc: Optional[np.ndarray] = None
     lat_col_vec_rc: Optional[np.ndarray] = None
     sin_tol = math.sin(math.radians(3.8))
@@ -901,7 +901,7 @@ def generate_phase2_candidates(
             mult_factor=1.0,
         )
 
-    # --- E. All Three `sqrt(2)` Square Sublattice Laws (`s_a`, `sqrt(2)*s_a`, `s_a/sqrt(2)`) ---
+    # --- E. Square Sublattice `sqrt(2)` Transforms (`s_a`, `sqrt(2)*s_a`, `s_a/sqrt(2)`) ---
     if np.isfinite(s_a):
         sa_px_val = s_a / PX_SCALE_EXACT
         # 1) P4/nmm buckled n-glide: `s_a` itself (already proposed as `row_period_sa`, add explicit tag)
@@ -930,7 +930,7 @@ def generate_phase2_candidates(
             mult_factor=INV_SQRT2,
         )
 
-    # Also `sqrt(2)` / `1/sqrt(2)` on primitive `p1_A` in case `s_a` locked onto a diagonal
+    # Also `sqrt(2)` / `1/sqrt(2)` on primitive `p1_A` in case `s_a` aligned with a diagonal
     _propose(
         SQRT2 * p1_A,
         "prim_u1_mul_sqrt2",
@@ -1034,7 +1034,7 @@ def generate_phase2_candidates(
         mult_factor=SQRT3,
     )
 
-    # --- H. Alternate Estimator Basis Vectors (Insurance for 99.9% Oracle Recall) ---
+    # --- H. Alternate Estimator Basis Vectors ---
     for rank_e, eo in enumerate(valid_outs, start=1):
         eb = eo.basis
         assert eb is not None
@@ -1135,7 +1135,7 @@ def _worker_phase2_dev(args: Tuple[str, str, str, float, float, float, int, int]
 
 
 def build_and_save_phase2_dev_candidates(n_workers: int = 56) -> Dict[str, Any]:
-    """Run `generate_phase2_candidates` strictly across all 2,766 locked `dev_train_ids` (`0` audit IDs)."""
+    """Run ``generate_phase2_candidates`` over the ``dev_train_ids`` partition (``n = 2,766``) and save candidates."""
     from src.crystalflownet.data.loader import load_train_records
 
     with open(SPLITS_PATH, "r", encoding="utf-8") as f:

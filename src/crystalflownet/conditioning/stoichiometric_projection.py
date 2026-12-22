@@ -226,7 +226,7 @@ def compute_torus_and_bragg_diagnostics(
 
 
 def _build_periodic_stem_psf(L2_A: np.ndarray, grid_size: int = 32) -> np.ndarray:
-    """Analytical STEMConv probe kernel Gaussian(0.5 A) + 0.5*Lorentzian2(0.5 A) on torus."""
+    """Analytical STEMConv probe kernel Gaussian(0.5 Å) + 0.5*Lorentzian2(0.5 Å) on torus."""
     u = np.arange(grid_size, dtype=np.float64) / grid_size
     u = np.where(u > 0.5, u - 1.0, u)
     U, V = np.meshgrid(u, u, indexing="ij")

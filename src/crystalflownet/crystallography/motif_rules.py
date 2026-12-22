@@ -29,7 +29,7 @@ _FORBIDDEN_DIAGNOSTIC_KEYS = frozenset({
     "cand_r2d_ae", "cand_dirD_ae", "cryst_rule_ae", "aniso_class",
 })
 
-# Atomic number Z and Cordero et al. (2008) single-bond covalent radius (Angstroms) for Z = 1.86
+# Atomic number Z and Cordero et al. (2008) single-bond covalent radius (Angstroms) for Z = 1..86
 _ELEMENT_Z_RCOV: Dict[str, Tuple[int, float]] = {
     "H": (1, 0.31), "He": (2, 0.28),
     "Li": (3, 1.28), "Be": (4, 0.96), "B": (5, 0.84), "C": (6, 0.76), "N": (7, 0.71), "O": (8, 0.66), "F": (9, 0.57), "Ne": (10, 0.58),
@@ -114,7 +114,7 @@ def pd_notna(val: Any) -> bool:
 def extract_chemical_prototype_features(composition: str) -> Dict[str, Any]:
     """Element-order-invariant prototype, steric-floor, and reduced-formula covalent packing extractor."""
     raw_counts = parse_formula_counts(composition)
-    # Reduce counts by GCD so `n_atoms_reduced_formula` and `cov_area_reduced_A2` are strictly reduced-formula invariant.
+    # Reduce counts by their GCD so `n_atoms_reduced_formula` and `cov_area_reduced_A2` depend only on reduced stoichiometry.
     if raw_counts:
         vals = list(raw_counts.values())
         g = vals[0]
@@ -167,10 +167,10 @@ def extract_chemical_prototype_features(composition: str) -> Dict[str, Any]:
     r_anion = float(np.mean(anion_rcovs)) if anion_rcovs else rcov_min
     bond_sum = r_metal + r_anion
 
-    # Law (b): Universal Steric Covalent-Radius Lattice Floor (0/2766 dev_train false violations; min ratio on dev_train is 1.3727)
+    # Steric covalent-radius lower bound on in-plane lattice lengths (min observed ratio 1.3727 on dev_train)
     cryst_steric_min_a = float(max(2.38, 1.35 * rcov_max))
 
-    # Law (c): Strictly element-order-invariant prototype indicators (`counts[m]*2 == counts[x]` for Group-9 M X2)
+    # Element-order-invariant prototype indicators (`counts[m] * 2 == counts[x]` for Group-9 MX2)
     grp9_metals = list(els & _GRP9_SET)
     grp9_chalcs = list(els & {"S", "Se", "Te"})
     is_grp9_d7_tmd = bool(
@@ -515,7 +515,7 @@ def _parse_basis_or_candidates(
         if best_c is not None and ((valid_p1_floor and sb_orth < p1 - 0.05) or sb_orth > 1.8 * best_c):
             sb_orth = best_c
         elif valid_p1_floor and sb_orth < p1 - 0.05:
-            # Oblique cell with no pure horizontal lattice vector: use second surface vector norm `sb` (>= p1).
+            # Oblique cell without an axis-aligned horizontal lattice vector: use second surface vector norm `sb` (>= p1).
             cand_sb = sb if sb >= p1 - 0.05 else p2
             if sb_orth < steric_min_a or cand_sb >= steric_min_a:
                 sb_orth = cand_sb
@@ -550,7 +550,7 @@ def _fold_and_score_realspace_motif(
     p1_vec_A: np.ndarray,
     p2_vec_A: np.ndarray,
 ) -> Dict[str, float]:
-    """Compute folded `32x32` real-space motif symmetry, Law (a) 2D Wallpaper Fourier extinctions & 1D profile asymmetries."""
+    """Compute folded ``32 x 32`` real-space motif symmetry, 2D wallpaper Fourier extinctions, and 1D profile asymmetries."""
     zero_res = {
         "edge_mid": 0.0,
         "corner_hh": 0.0,
@@ -565,7 +565,7 @@ def _fold_and_score_realspace_motif(
         "rs_mirror_col": 0.0,
         "rs_mirror_diag1": 0.0,
         "rs_mirror_diag2": 0.0,
-        # Law (a) 2D Wallpaper Fourier Extinction & 1D Marginal Asymmetry features:
+        # 2D wallpaper Fourier extinction and 1D marginal asymmetry features:
         "fft_f10_over_f20": 1.0,
         "fft_f01_over_f02": 1.0,
         "fft_log_f10_f01": 0.0,
@@ -618,7 +618,7 @@ def _fold_and_score_realspace_motif(
         idx = np.arange(M)
         uu, ww = np.meshgrid(idx, idx, indexing="ij")
 
-        # Law (a): 2D Wallpaper Fourier Extinctions on normalized `32x32` folded `(s_a, s_b)` cell
+        # 2D wallpaper Fourier extinctions on the normalized `32 x 32` folded `(s_a, s_b)` cell
         F_cell = np.abs(np.fft.fft2(c_norm - float(np.mean(c_norm)))) / float(M * M)
         f10 = float(F_cell[1, 0])
         f20 = float(F_cell[2, 0])
@@ -627,7 +627,7 @@ def _fold_and_score_realspace_motif(
         f11 = 0.5 * float(F_cell[1, 1] + F_cell[1, M - 1])
         eps_f = 1e-4
 
-        # Law (a): 1D Marginal Projections & Directional Gradient Energy on `c_norm`
+        # 1D marginal projections and directional gradient energy on `c_norm`
         row_prof = np.mean(c_norm, axis=1)  # profile along vertical row axis (s_a)
         col_prof = np.mean(c_norm, axis=0)  # profile along horizontal col axis (s_b)
         r_std = float(np.std(row_prof))
@@ -742,7 +742,13 @@ def extract_crystallographic_features(
     basis_or_candidates: Any = None,
     composition: str = "",
 ) -> Dict[str, Any]:
-    """Fast (< 5 ms/img), strictly leak-free crystallographic discriminator & rule-candidate extractor."""
+    """Extract crystallographic motif, Fourier-extinction, steric-floor, and deterministic basis descriptors.
+
+    Computes chemical prototype and covalent packing features from ``composition``,
+    2D basis geometry from ``basis_or_candidates`` (or direct 2D autocorrelation of
+    ``img_uint8`` at ``0.05 A/px``), folded ``32 x 32`` real-space symmetry and
+    wallpaper Fourier extinction ratios, and candidate lattice-``a`` proposals (in Angstroms).
+    """
     has_supplied_basis = (
         isinstance(basis_or_candidates, dict)
         and ("s_a" in basis_or_candidates or "prim_u1_rc_A" in basis_or_candidates or "b0_u_A" in basis_or_candidates)
@@ -764,9 +770,9 @@ def extract_crystallographic_features(
     prim_area = parsed["prim_area_A2"]
     steric_min_a = chem["cryst_steric_min_a"]
 
-    # Law (b): If primary visual cell `(sa, sb)` locked onto a dense `< steric_min_a` projected sub-grid
-    # (e.g. `CaFeSi` `P4/nmm` where all 4 `(0,0)/(0.5,0)/(0,0.5)/(0.5,0.5)` sites are occupied so raw `sa = 0.5*a = 2.01 A`),
-    # fold the unit cell on `(2*sa, 2*sb)` as well so real-space motif & packing reflect the physical super-grid.
+    # If the primary visual cell `(sa, sb)` falls below the steric floor `steric_min_a`
+    # (e.g., `CaFeSi` `P4/nmm` where all 4 `(0,0)/(0.5,0)/(0,0.5)/(0.5,0.5)` sites are occupied so raw `sa = 0.5*a = 2.01 A`),
+    # fold the unit cell on `(2*sa, 2*sb)` so real-space motif and packing reflect the physical cell.
     is_sub_steric_subgrid = bool(not is_low and not is_stripe and 0.9 < sa < steric_min_a and 0.9 < sb < steric_min_a)
     fold_sa = 2.0 * sa if is_sub_steric_subgrid else sa
     fold_sb = 2.0 * sb if is_sub_steric_subgrid else sb
@@ -852,7 +858,7 @@ def extract_crystallographic_features(
         and has_2d_center_shift
         and abs(p1 * SQRT2 - sa) < 0.08
     )
-    # Law (c): P4/nmm ABC checkerboard recognition (`PbFCl` / `ZrSiS` / `CaFeSi`: high C4 & C2 real-space symmetry)
+    # P4/nmm ABC checkerboard recognition (`PbFCl` / `ZrSiS` / `CaFeSi`: high C4 & C2 real-space symmetry)
     is_p4nmm_abc_checkerboard = bool(
         is_45deg_centered_square
         and chem["is_stoich_abc"] == 1
@@ -860,7 +866,7 @@ def extract_crystallographic_features(
         and motif["rs_c2"] >= 0.92
     )
 
-    # Law (d): Covalent area packing ratio & pseudo-isoelectronic chemical ordering supercell detector
+    # Covalent area packing ratio and pseudo-isoelectronic chemical-ordering supercell detector
     eff_prim_area = 4.0 * prim_area if is_sub_steric_subgrid else max(prim_area, 1.0)
     prim_cov_packing_ratio = float(chem["cov_area_reduced_A2"] / max(eff_prim_area, 1.0))
     needs_low_dz_2x_supercell = bool(
@@ -876,7 +882,7 @@ def extract_crystallographic_features(
     tric_diag_minus = math.sqrt(max(0.0, p1 * p1 + p2 * p2 - 2.0 * p1 * p2 * math.cos(g_rad)))
     tric_diag_plus = math.sqrt(max(0.0, p1 * p1 + p2 * p2 + 2.0 * p1 * p2 * math.cos(g_rad)))
 
-    # Pure physics deterministic inverse rule prediction (incorporating Laws a, b, c, d)
+    # Deterministic crystallographic inverse-basis estimate from geometry, motif symmetry, and sterics
     if is_low:
         if chem["is_grp4_m4x4y4"]:
             rule_a = chem["rcov_m4x4y4_2x2_est"]
@@ -897,7 +903,7 @@ def extract_crystallographic_features(
             rule_a = vis
         rule_regime = "edge_on_1d_stripe"
     elif is_sub_steric_subgrid:
-        # Law (b): Sub-steric dense projected sub-grid (e.g. CaFeSi sa=2.01 A < 2.38 A -> 2*sa = 4.01 A)
+        # Sub-steric dense projected sub-grid (e.g., CaFeSi sa = 2.01 A < 2.38 A -> 2*sa = 4.01 A)
         rule_a = 2.0 * sa if 2.0 * sa >= steric_min_a else SQRT2 * 2.0 * sa
         rule_regime = "sub_steric_doubled_2x"
     elif (
@@ -907,7 +913,7 @@ def extract_crystallographic_features(
         and p2 > 1.40 * p1
         and p1 < 4.3
     ):
-        # Law (c): Element-order-invariant Group-9 d^7 TMD centered-triclinic dimer (`Te2Ir` == `IrTe2`)
+        # Element-order-invariant Group-9 d^7 TMD centered-triclinic dimer (`Te2Ir` == `IrTe2`)
         rule_a = min(tric_diag_minus, tric_diag_plus)
         rule_regime = "triclinic_grp9_dimer_diag"
     elif is_hex_or_crect120:
@@ -938,7 +944,7 @@ def extract_crystallographic_features(
     elif is_45deg_centered_square:
         cand_div = p1 if abs(p1 * SQRT2 - sa) < 0.06 else sa * INV_SQRT2
         if cand_div < steric_min_a or is_p4nmm_abc_checkerboard:
-            # Law (b) & Law (c): forbid sub-steric /sqrt(2) and preserve P4/nmm ABC checkerboard sa.
+            # Forbid sub-steric /sqrt(2) reduction and preserve P4/nmm ABC checkerboard sa.
             rule_a = sa
             rule_regime = "square_45deg_p4nmm_sa"
         elif chem["is_45deg_chevron_stoich"] or sa > 7.2 or motif["rs_c4"] < 0.935:
@@ -970,7 +976,7 @@ def extract_crystallographic_features(
             rule_a = sb if sb >= steric_min_a else max(sa, p1)
         rule_regime = "aniso_rect_or_oblique"
 
-    # Final universal steric floor safeguard on rule_a
+    # Final steric floor guard on rule_a
     if not is_low and 0.8 < rule_a < steric_min_a:
         rule_a = 2.0 * rule_a if 2.0 * rule_a <= 11.8 else max(sa, sb, p2)
 
@@ -1036,7 +1042,7 @@ def extract_crystallographic_features(
         "cryst_rs_mirror_col": motif["rs_mirror_col"],
         "cryst_rs_mirror_diag1": motif["rs_mirror_diag1"],
         "cryst_rs_mirror_diag2": motif["rs_mirror_diag2"],
-        # Law (a) Wallpaper Fourier extinction & 1D marginal asymmetry features:
+        # Wallpaper Fourier extinction and 1D marginal asymmetry features:
         "cryst_fft_f10_over_f20": motif["fft_f10_over_f20"],
         "cryst_fft_f01_over_f02": motif["fft_f01_over_f02"],
         "cryst_fft_log_f10_f01": motif["fft_log_f10_f01"],
@@ -1101,11 +1107,11 @@ def annotate_candidates_with_cryst_rules(
         dist_2sa = abs(ca - 2.0 * s_min) if s_min > 0 else 9.9
         dist_tdiag = min(abs(ca - d_minus), abs(ca - d_plus))
 
-        # Law (b): Universal Steric Floor check
+        # Steric covalent-radius floor check
         violates_steric = float(ca < steric_min)
         steric_ratio = float(ca / max(steric_min, 1.0))
 
-        # Law (d): Candidate unit-cell covalent packing fraction & site-capacity ratio
+        # Candidate unit-cell covalent packing fraction and site-capacity ratio
         if cand_areas_A2 is not None and idx < len(cand_areas_A2) and pd_notna(cand_areas_A2[idx]) and float(cand_areas_A2[idx]) > 1.0:
             c_area = float(cand_areas_A2[idx])
         else:
@@ -1160,7 +1166,7 @@ def annotate_candidates_with_cryst_rules(
             "cryst_is_fake_pmmn_half_diag": float(is_fake_pmmn_half_diag),
             "cryst_is_fake_p4nmm_half_diag": float(is_fake_p4nmm_half_diag),
             "cryst_is_true_flat_rocksalt_sqrt2": float(is_true_flat_rocksalt_sqrt2),
-            # Laws (a)-(d) per-candidate physical discriminators:
+            # Per-candidate steric, covalent-packing, and glide-asymmetry discriminators:
             "cryst_violates_steric_floor": violates_steric,
             "cryst_steric_ratio": steric_ratio,
             "cryst_cand_cov_packing": cand_cov_packing,
@@ -1177,7 +1183,7 @@ def fit_blank_frame_physics_prior(
     targets_a: Sequence[float],
     is_low_signal_flags: Sequence[bool],
 ) -> Dict[str, Any]:
-    """Fit L1-robust covalent-radius linear scaling for blank out-of-plane monoclinic frames strictly inside a CV fold."""
+    """Fit an L1-robust linear covalent-radius prior for low-signal edge-on frames from training records."""
     g4_x = []
     g4_y = []
     mx_y = []
@@ -1235,7 +1241,7 @@ def predict_blank_frame_physics_prior(composition: str, fitted_prior: Dict[str, 
 
 
 def build_phase3_dev_crystallographic_table() -> Dict[str, Any]:
-    """Generate `src/crystallography/outputs/phase3_dev_cryst_features.{pkl,csv}` strictly on `dev_train_ids` (`n = 2,766`), preserving `phase2_*` intact."""
+    """Compute and save crystallographic feature tables and 5-fold low-signal priors on ``dev_train_ids`` (``n = 2,766``)."""
     import pandas as pd
     from src.crystalflownet.data.loader import REPO_ROOT, load_train_records
 

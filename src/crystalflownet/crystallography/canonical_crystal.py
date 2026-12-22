@@ -42,7 +42,7 @@ Z_MULT_TO_CLASS: Dict[int, int] = {1: 0, 2: 1, 4: 2}
 CLASS_TO_Z_MULT: Dict[int, int] = {0: 1, 1: 2, 2: 4}
 MAX_DEV_ATOMS: int = 12
 
-# Atomic number Z and Cordero et al. (2008) single-bond covalent radius (Angstroms) for Z = 1.86
+# Atomic number Z and Cordero et al. (2008) single-bond covalent radius (Angstroms) for Z = 1..86
 ELEMENT_Z_RCOV: Dict[str, Tuple[int, float]] = {
     "H": (1, 0.31), "He": (2, 0.28),
     "Li": (3, 1.28), "Be": (4, 0.96), "B": (5, 0.84), "C": (6, 0.76), "N": (7, 0.71), "O": (8, 0.66), "F": (9, 0.57), "Ne": (10, 0.58),
@@ -534,7 +534,7 @@ class CanonicalCrystal:
         rcov = self.covalent_radii_A
         n = self.num_atoms
 
-        # Check all periodic image translations (i .= j or non-zero lattice shift) in [-1, 0, 1]^2 x {0}
+        # Check all periodic image translations (i ≠ j or non-zero lattice shift) in [-1, 0, 1]^2 x {0}
         shifts = np.array(
             [[du, dv, 0.0] for du in (-1.0, 0.0, 1.0) for dv in (-1.0, 0.0, 1.0)],
             dtype=np.float64,

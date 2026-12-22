@@ -16,7 +16,7 @@ from scipy import ndimage as ndi
 from src.crystalflownet.simulation.forward_model import FastSTEMRenderer, RenderConfig
 from src.crystalflownet.simulation.periodicity_fit import brezelstem_autocorr_lattice, extract_refined_bases, normalize_image_float, translation_consistency_score
 
-PX_SCALE_EXACT: float = 0.05  # Exact Angstroms/pixel verified from atomgpt vision_dataset.py
+PX_SCALE_EXACT: float = 0.05  # STEM pixel scale in Angstroms per pixel (20.0 px/A)
 CAND_MIN_A: float = 1.90
 CAND_MAX_A: float = 11.80
 
@@ -155,11 +155,11 @@ def fast_forward_motif_score(
 
 
 def _vec_orientation_metrics(vec_px: np.ndarray) -> Tuple[float, float, float, float]:
-    """Return (length_A, angle_to_vert_deg, vert_align, horiz_align).
+    """Return ``(length_A, angle_to_vert_deg, vert_align, horiz_align)`` for a ``(drow, dcol)`` pixel vector.
 
-    Remember from vision_dataset.py + surface.py:
-    Axis 0 (row / vertical, vec_px[0]) corresponds to Cartesian X = ``a1`` of ``cvn_atoms``!
-    So ``angle_to_vert_deg = 0`` means strictly aligned with ``a_conv``.
+    Under the ``Surface([0, 0, 1])`` STEM image convention (``0.05 A/px``), axis 0
+    (row / vertical, ``vec_px[0]``) corresponds to Cartesian ``X`` (``a1``), so
+    ``angle_to_vert_deg = 0`` indicates alignment with the rendered ``a`` axis.
     """
     dy, dx = float(vec_px[0]), float(vec_px[1])
     length_px = float(np.hypot(dy, dx))
@@ -324,13 +324,13 @@ def _build_candidates_from_analysis(
                 add_scalar_derived(base_vec, 3.0, f"triple_{prefix}", br, binfo, priority=22)
                 add_scalar_derived(base_vec, 1.0 / 3.0, f"third_{prefix}", br, binfo, priority=23)
         elif br == 1:
-            # Key multiples on secondary basis too (crucial if primary locked onto sublattice or supercell)
+            # Key multiples on secondary basis too (needed when primary aligns to a sublattice or supercell)
             add_scalar_derived(u, 2.0, "b1_double_u", br, binfo, priority=24)
             add_scalar_derived(v, 2.0, "b1_double_v", br, binfo, priority=25)
             add_scalar_derived(u, 0.5, "b1_half_u", br, binfo, priority=26)
             add_scalar_derived(v, 0.5, "b1_half_v", br, binfo, priority=27)
 
-    # 2. Direct strictly-vertical (a_conv) and strictly-horizontal NCC peaks
+    # 2. Direct vertical (row-aligned) and horizontal (column-aligned) NCC peaks
     for rank_ax, vp in enumerate(vert_peaks[:2]):
         add_vec_candidate(
             vp["vec"],
@@ -354,12 +354,12 @@ def _build_candidates_from_analysis(
             eval_ncc=True,
         )
 
-    # 3. Deterministic physical rules BEFORE deduplication:
-    # Rule A: primary basis shorter primitive vector |u0|
+    # 3. Deterministic geometric lattice-a predictors before candidate deduplication:
+    # Shortest reduced primitive vector length |u0|
     pred_prim_short = float(u0_len_A)
     pred_prim_long = float(v0_len_A)
 
-    # Rule B: vertical-aligned conventional vector (pure diagnostic)
+    # Vertically aligned conventional vector length (diagnostic)
     b0_u, b0_v = b0["v1"], b0["v2"]
     lu_A, ang_u, _, _ = _vec_orientation_metrics(b0_u)
     lv_A, ang_v, _, _ = _vec_orientation_metrics(b0_v)
@@ -371,7 +371,7 @@ def _build_candidates_from_analysis(
         pred_vert_aligned = lv_A
     else:
         # Check centered-square / centered-rectangular rhombus (|u| == |v| at symmetric angle)
-        # where u+v is strictly vertical (a_conv) and u-v is strictly horizontal (b_conv).
+        # where u + v is vertical (row-aligned) and u - v is horizontal (column-aligned).
         if abs(lu_A - lv_A) / max(lu_A, lv_A) < 0.025 and 35.0 <= ang_u <= 58.0 and 35.0 <= ang_v <= 58.0:
             l_sum, ang_sum, _, _ = _vec_orientation_metrics(b0_u + b0_v)
             l_diff, ang_diff, _, _ = _vec_orientation_metrics(b0_u - b0_v)
@@ -384,9 +384,9 @@ def _build_candidates_from_analysis(
         else:
             pred_vert_aligned = lu_A
 
-    # Rule C (geometric baseline): primitive shortest vector, EXCEPT when
-    # the visual lattice is an unmistakable 45°-centered square (|u|~|v|, gamma~90°, ang~45°),
-    # in which case the conventional square lattice axis |u+v| = sqrt(2)*|u| is vertical.
+    # Geometric baseline: shortest primitive vector, or conventional square diagonal
+    # |u + v| = sqrt(2) * |u| when the reduced basis forms a 45-degree centered square
+    # (|u| ~= |v|, gamma ~= 90 deg, ang ~= 45 deg).
     if abs(lu_A - lv_A) / max(lu_A, lv_A) < 0.025 and 42.0 <= ang_u <= 48.0 and 42.0 <= ang_v <= 48.0:
         l_sum, ang_sum, _, _ = _vec_orientation_metrics(b0_u + b0_v)
         l_diff, ang_diff, _, _ = _vec_orientation_metrics(b0_u - b0_v)
@@ -436,7 +436,7 @@ def analyze_single_image(
     question: str,
     composition: str,
 ) -> Dict[str, Any]:
-    """Pure leak-free predictive analyzer accepting ONLY ``(image, question, composition)``."""
+    """Extract 2D periodicity bases, forward-STEM motif scores, and lattice-``a`` candidates from ``(image, question, composition)``."""
     t0 = time.perf_counter()
     arr = np.asarray(image, dtype=np.float64)
     img_min = float(arr.min())
@@ -445,7 +445,7 @@ def analyze_single_image(
     img_std = float(arr.std())
     is_low_signal = bool((img_max < 150.0) or (img_std < 8.5))
 
-    # 1. Clean BrezelSTEM diagnostic reference
+    # 1. Overlap-normalized autocorrelation reference (BrezelSTEM-style)
     bz = brezelstem_autocorr_lattice(arr)
     bz_a = float(bz["a_px"] * PX_SCALE_EXACT) if bz["a_px"] is not None else np.nan
     bz_b = float(bz["b_px"] * PX_SCALE_EXACT) if bz["b_px"] is not None else np.nan
@@ -594,7 +594,7 @@ def analyze_single_image(
 
 
 def _worker_task(args: Tuple[str, str, str, str]) -> Tuple[str, Dict[str, Any]]:
-    """Worker entrypoint: reads PNG by path and calls leak-free analyze_single_image."""
+    """Worker entrypoint that loads a PNG image from disk and runs ``analyze_single_image``."""
     from PIL import Image
 
     rec_id, image_path, question, composition = args
@@ -610,7 +610,7 @@ def run_dev_train_baseline(
     max_workers: int = 32,
     limit: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Run geometric baseline strictly on locked ``dev_train_ids`` and save outputs."""
+    """Run the autocorrelation and VarPro lattice baseline over ``dev_train_ids`` and save outputs."""
     from src.crystalflownet.data.loader import load_train_records
 
     with open(splits_path, "r", encoding="utf-8") as f:
@@ -821,7 +821,7 @@ def compute_baseline_metrics(df_sum: pd.DataFrame, wall_s: float) -> Dict[str, A
         "candidate_oracle": err_stats(df_sum["oracle_ae"].values),
     }
 
-    # Exclude the 11 low-signal noise-only images to see pure visual-signal ceiling
+    # Exclude low-signal noise-only images to report visual-signal subset metrics
     vis = df_sum[df_sum["is_low_signal"] == 0]
     overall["visual_only_n"] = int(len(vis))
     overall["visual_only_brezel_mae"] = float(vis["brezel_ae"].mean())

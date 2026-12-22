@@ -81,7 +81,7 @@ def find_disjoint_mutual_swap_pairs(
 
 
 def extract_fullres_256_tensor(img_uint8: np.ndarray) -> np.ndarray:
-    """Build native-resolution `(4, 256, 256)` FP16 tensor (`0.05 A/px`) without downsampling."""
+    """Build native-resolution `(4, 256, 256)` FP16 tensor (`0.05 Å/px`) without downsampling."""
     raw = np.asarray(img_uint8, dtype=np.float32)
     ch0 = raw / 255.0
     mu = float(np.mean(raw))

@@ -168,7 +168,7 @@ class NeuralCellMultiplicityNet(nn.Module):
             nn.LayerNorm(d),
             nn.SiLU(),
         )
-        self.direct_ab_head = nn.Linear(d, 2)      # log-scale offsets around 4.0 A
+        self.direct_ab_head = nn.Linear(d, 2)      # log-scale offsets around 4.0 Å
         self.direct_gamma_head = nn.Linear(d, 1)   # predicts (gamma - 90) / 30
         self.direct_zmult_head = nn.Linear(d, 3)   # logits for {1, 2, 4}
 
@@ -291,7 +291,7 @@ class NeuralCellMultiplicityNet(nn.Module):
         img_shape: Tuple[int, int, int],
         glob_dim: int,
     ) -> Dict[str, torch.Tensor]:
-        """Exact zero-image Direct Head forward using a fixed (1, C, H, W) tensor (no cuDNN thrash)."""
+        """Exact zero-image Direct Head forward using a fixed (1, C, H, W) tensor to avoid repeated cuDNN workspace reallocation."""
         B = elem_z.shape[0]
         dev = elem_z.device
         zero_one = torch.zeros((1, img_shape[0], img_shape[1], img_shape[2]), device=dev, dtype=torch.float32)
@@ -602,7 +602,7 @@ def decode_neural_cell_proposals(
 
 
 class TorchNeuralCellTrainer:
-    """Fold-safe GPU trainer & ensemble wrapper for `NeuralCellMultiplicityNet`."""
+    """GPU trainer and ensemble wrapper for `NeuralCellMultiplicityNet` (fits input scalers on training split)."""
 
     def __init__(
         self,
@@ -698,7 +698,7 @@ class TorchNeuralCellTrainer:
         n_data = len(gt_zidx)
         dev = self.device
 
-        # Keep images in float16 on GPU (~290 MB for 2213 x 4 x 128 x 128) to eliminate host transfers
+        # Keep images in float16 on GPU to avoid repeated host-to-device transfers
         imgs_g = torch.from_numpy(np.asarray(imgs_f16, dtype=np.float16)).to(dev)
         ez_g = torch.from_numpy(elem_z).to(dev)
         ef_g = torch.from_numpy(elem_feat).to(dev)
@@ -722,7 +722,7 @@ class TorchNeuralCellTrainer:
             joint_err = joint_err.masked_fill(~hmask_g, 1e6)
             min_err = joint_err.amin(dim=1)  # (N,)
             has_good_cand = (min_err <= 0.25) & (~low_g)
-            # Soft target concentrated sharply around best matching hypothesis (tau = 0.015 A)
+            # Soft target concentrated sharply around best matching hypothesis (tau = 0.015 Å)
             q_logits = -(joint_err - min_err.unsqueeze(1)) / 0.015
             q_logits = q_logits.masked_fill(~hmask_g, -1e9)
             q_target = torch.softmax(q_logits, dim=-1)

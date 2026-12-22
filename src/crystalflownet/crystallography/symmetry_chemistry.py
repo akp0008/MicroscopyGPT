@@ -47,9 +47,9 @@ SHANNON_S_BLOCK_IONIC_RADII_A: Dict[str, float] = {
     "Ra": 1.62,
 }
 
-# First-principles periodic-table constants for Z = 1.92:
+# First-principles periodic-table constants for Z = 1..92:
 # symbol -> (
-#     Z, period (1.7), group (1.18), block_code (0=s, 1=p, 2=d, 3=f),
+#     Z, period (1..7), group (1..18), block_code (0=s, 1=p, 2=d, 3=f),
 #     r_cov_cordero_A, pauling_chi, valence_electrons,
 #     max_cation_oxidation, octet_anion_demand
 # )
@@ -757,7 +757,7 @@ def compute_analytical_covalent_packing(
     gamma_deg: float,
     candidate_z_mults: Sequence[int] = SUPPORTED_Z_MULTS,
 ) -> Dict[str, Any]:
-    """Pure geometric covalent-area packing fractions eta(Z_mult) for a candidate 2D cell."""
+    """Compute geometric covalent-area packing fractions ``eta(Z_mult)`` for a candidate 2D cell."""
     reduced, _ = parse_reduced_formula(composition)
     n_red = sum(reduced.values())
     cov_area_red = sum(
@@ -1914,7 +1914,7 @@ def _build_half_translation_orbit_anchor(
     for loc_k, g_i in enumerate(gen_indices):
         z_g = float(gen_dz[loc_k])
         if z_sign < 0 and abs(z_g) < 0.25:
-            # Glide reflection requires non-zero vertical buckling to stay distinct from pure centering
+            # Glide reflection requires non-zero vertical buckling to remain distinct from 2D centering
             pol = 1.0 if float(chi_rel[g_i]) >= 0.0 else -1.0
             z_g = pol * max(float(exp_dz[g_i]), 0.35)
         p_i = partner_of[g_i]
@@ -2263,7 +2263,7 @@ def detect_and_project_orbit_symmetry(
 
 
 # -----------------------------------------------------------------------------
-# 5. Self-Consistent VASP5 / JARVIS POSCAR & 7-Archive Serializer (0.000000 Discrepancy)
+# 5. Self-Consistent VASP5 / JARVIS POSCAR and 7-Archive Serializer
 # -----------------------------------------------------------------------------
 
 
@@ -2354,8 +2354,8 @@ def serialize_crystal_to_poscar(
 def extract_poscar_6_scalars(poscar_str: str) -> Dict[str, float]:
     """Extract the 6 scalar lattice parameters directly via ``Poscar.from_string(poscar).atoms.lattice``.
 
-    Ensures 0.000000 discrepancy between the serialized POSCAR string and the six
-    scalar lattice predictions.
+    Derives the six scalar predictions directly from the serialized POSCAR lattice matrix
+    so POSCAR and scalar outputs agree identically.
     """
     multiline = str(poscar_str).replace("\\n", "\n")
     try:
@@ -2412,7 +2412,7 @@ def serialize_crystal_to_7_outputs(
     lattice_decimals: int = 10,
     coord_decimals: int = 10,
 ) -> Dict[str, Any]:
-    """Serialize a 3D crystal into the 7 self-consistent AtomGen outputs with 0.000000 POSCAR-to-scalar discrepancy."""
+    """Serialize a 3D crystal into the escaped POSCAR string and its 6 self-consistent scalar lattice parameters."""
     a_in = round(float(a), 2) if snap_lengths_0p01 else float(a)
     b_in = round(float(b), 2) if snap_lengths_0p01 else float(b)
     c_in = round(float(c), 2) if snap_lengths_0p01 else float(c)
@@ -2465,7 +2465,7 @@ def write_atomgen_7_archives(
 ) -> Dict[str, Any]:
     """Write all 7 single-member ``AI-AtomGen-stem*-c2db-test-*.csv.zip`` archives with ``id,prediction`` header.
 
-    Verifies every POSCAR row with ``extract_poscar_6_scalars`` and enforces 0.000000 POSCAR-to-scalar discrepancy.
+    Verifies every POSCAR row with ``extract_poscar_6_scalars`` to confirm consistency with the six scalar archives.
     """
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)

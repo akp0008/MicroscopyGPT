@@ -41,7 +41,7 @@ _PERMS_3 = (
     (2, 1, 0),
 )
 
-# Pauling electronegativities for Z = 1.92 (standard textbook values).
+# Pauling electronegativities for Z = 1..92 (standard textbook values).
 _PAULING_EN_BY_Z: Dict[int, float] = {
     1: 2.20, 2: 0.00, 3: 0.98, 4: 1.57, 5: 2.04, 6: 2.55, 7: 3.04, 8: 3.44, 9: 3.98, 10: 0.00,
     11: 0.93, 12: 1.31, 13: 1.61, 14: 1.90, 15: 2.19, 16: 2.58, 17: 3.16, 18: 0.00,
@@ -74,7 +74,7 @@ _SHANNON_SBLOCK_IONIC_R: Dict[int, float] = {
 # Polyanion-forming non-metals capable of Zintl-Klemm homopolar covalent dimers (X-X).
 _ZINTL_DIMER_Z = frozenset({5, 6, 7, 8, 15, 16, 33, 34, 51, 52})
 
-# Periodic table group (1.18), period (1.7), and orbital block (0:s, 1:p, 2:d, 3:f).
+# Periodic table group (1..18), period (1..7), and orbital block (0:s, 1:p, 2:d, 3:f).
 _GROUP_BY_Z: Dict[int, int] = {}
 _PERIOD_BY_Z: Dict[int, int] = {}
 _BLOCK_BY_Z: Dict[int, int] = {}
@@ -486,7 +486,7 @@ def torus_wrap_np(delta: np.ndarray) -> np.ndarray:
 
 
 def cell_matrix_2d_np(a: float, b: float, gamma_deg: float) -> np.ndarray:
-    """Return 2x2 lattice matrix `M` mapping `[u, v] @ M -> [x, y]` in Angstroms."""
+    """Return 2x2 lattice matrix `M` mapping `[u, v] @ M -> [x, y]` in Å."""
     g = math.radians(float(gamma_deg))
     return np.array(
         [

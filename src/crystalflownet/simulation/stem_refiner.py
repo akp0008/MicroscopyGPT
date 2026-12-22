@@ -2,16 +2,15 @@
 
 NumPy/SciPy forward-STEM physics engine, 4-quadrant Cholesky-NNLS variable-projection
 2D cell evaluator, gated sub-pixel VarPro lattice polisher, competing-cell 3D BIC
-comparator, and decoupled three-stage 3D crystal structure refiner.
+comparator, and decoupled three-step 3D crystal structure refiner.
 
 Key physics and conventions:
   - ``0.05 Å/px`` ``Z^1.7`` ``Gaussian(0.5 Å) + 0.5 * Lorentzian2(0.5 Å)`` probe +
     ``expected_clipped_gaussian(var=0.02)`` + ``gaussian_filter(sigma=1.0)`` forward physics
     with analytical adjoint gradients (1 forward + 1 adjoint FFT) and discrete
-    ``buffered_quirk=True`` verification matching upstream AtomGPT/JARVIS STEMConv rendering.
-  - Decoupled three-stage 3D refinement keeping ``(a, b, gamma)`` locked to predicted
-    2D lattice parameters (``0.000000 Å`` drift), with a separate gated
-    ``polish_inplane_lattice_varpro`` helper.
+    ``buffered_quirk=True`` verification matching ``STEMConv`` rendering.
+  - Decoupled three-step 3D refinement holding ``(a, b, gamma)`` fixed to the supplied
+    2D lattice parameters, with a separate gated ``polish_inplane_lattice_varpro`` helper.
 """
 
 from __future__ import annotations
@@ -56,7 +55,7 @@ _ALL_SYMBOLS: Tuple[str, ...] = (
 SYMBOL_TO_Z: Dict[str, int] = {sym: i + 1 for i, sym in enumerate(_ALL_SYMBOLS)}
 Z_TO_SYMBOL: Dict[int, str] = {i + 1: sym for i, sym in enumerate(_ALL_SYMBOLS)}
 
-# Cordero et al. (2008) single-bond covalent radii in Angstroms (Z = 1.86)
+# Cordero et al. (2008) single-bond covalent radii in Angstroms (Z = 1..86)
 COVALENT_RADIUS_A: Dict[str, float] = {
     "H": 0.31, "He": 0.28,
     "Li": 1.28, "Be": 0.96, "B": 0.84, "C": 0.76, "N": 0.71, "O": 0.66, "F": 0.57, "Ne": 0.58,
@@ -74,7 +73,7 @@ COVALENT_RADIUS_A: Dict[str, float] = {
     "Bi": 1.48, "Po": 1.40, "At": 1.50, "Rn": 1.50,
 }
 
-# Pauling electronegativity scale (Z = 1.86)
+# Pauling electronegativity scale (Z = 1..86)
 PAULING_EN: Dict[str, float] = {
     "H": 2.20, "He": 0.00,
     "Li": 0.98, "Be": 1.57, "B": 2.04, "C": 2.55, "N": 3.04, "O": 3.44, "F": 3.98, "Ne": 0.00,
@@ -869,7 +868,7 @@ def _get_varpro_renderer() -> VariableWidthSTEMRenderer:
 
 
 def _find_1d_roi_period_pure(roi: np.ndarray, is_row: bool, min_lag_px: int = 38) -> Tuple[Optional[float], float]:
-    """Pure NumPy/SciPy 1D overlap-normalized ZNCC period detector for sparse-2D stripe rescue."""
+    """NumPy/SciPy 1D overlap-normalized ZNCC period detector for sparse-2D stripe rescue."""
     arr = np.asarray(roi, dtype=np.float64)
     if arr.ndim != 2:
         return None, -1.0
@@ -916,7 +915,7 @@ def _find_1d_roi_period_pure(roi: np.ndarray, is_row: bool, min_lag_px: int = 38
 
 
 def detect_low_signal_and_edge_on_stripe(img_uint8: np.ndarray) -> Dict[str, Any]:
-    """Detect blank noise-only frames and true 1D edge-on monolayer stripes (pure NumPy/SciPy)."""
+    """Detect blank noise-only frames and 1D edge-on monolayer stripes using NumPy/SciPy."""
     arr = np.asarray(img_uint8, dtype=np.float64)
     if arr.ndim == 3:
         arr = arr[:, :, 0]
@@ -2189,7 +2188,7 @@ class NeuralRefinerConfig:
     overlap_sigma_A: float = 0.04
     low_signal_std_thresh: float = 0.03
 
-    # Radiometric visibility SNR gating for Stage-1 in-plane STEM gradients
+    # Radiometric visibility SNR gating for in-plane (u, v, shift) STEM gradients
     vis_gate_thresh: float = 0.08
     use_radiometric_snr_weights: bool = True
     default_folded_noise_floor: float = 0.025
@@ -2209,7 +2208,7 @@ class NeuralRefinerConfig:
     early_tm_u_soft: float = 0.72
     early_tm_u_hard: float = 0.62
 
-    # Objective weights (continuous Stage-1/Stage-2 optimization)
+    # Objective weights for continuous in-plane and out-of-plane optimization
     w_stem_nll: float = 1.0
     w_contrast: float = 2.0
     w_steric_soft: float = 18.0
@@ -2233,7 +2232,7 @@ class NeuralRefinerConfig:
     w_thick_excess: float = 2.0
     max_half_thick_A: float = 6.5
 
-    # Per-atom trust-region priors & clash-gated Stage 2
+    # Per-atom trust-region priors and clash-gated out-of-plane dz relaxation
     w_prior_uv_visible: float = 0.08
     w_prior_uv_invisible: float = 0.85
     w_prior_dz_clean: float = 6.00
@@ -2274,7 +2273,7 @@ class NeuralRefinerConfig:
     vac_hi_A: float = 17.5
     w_vac_pen: float = 0.25
 
-    # Optimization and lattice-locking controls
+    # Optimization and fixed-lattice controls
     refine_lattice: bool = False  # False by default so coordinate refinement leaves (a, b, gamma) unchanged
     preserve_calibrated_lattice: bool = True
     max_da_A: float = 0.30
@@ -3882,7 +3881,7 @@ def score_crystal_candidate(
 
 
 # =============================================================================
-# 7. Pure-SciPy Torus Folding & Multi-Vector Bragg Symmetry Orbit Coupling
+# 7. NumPy/SciPy Torus Folding & Multi-Vector Bragg Symmetry Orbit Coupling
 # =============================================================================
 
 def _fold_image_torus_haadf(
@@ -4285,7 +4284,7 @@ def _relax_orbit_symmetric_dz(
     cfg: NeuralRefinerConfig,
     max_iter: int = 10,
 ) -> CrystalCandidate:
-    """Fast orbit-locked vertical relaxation keeping exact ``(u + tv, z_sign * dz)`` symmetry."""
+    """Fast orbit-constrained vertical relaxation keeping exact ``(u + tv, z_sign * dz)`` symmetry."""
     n = cand.num_atoms
     if n < 2 or (n % 2 != 0):
         return cand
@@ -4359,7 +4358,7 @@ def detect_bragg_symmetry_orbit(
     cfg: NeuralRefinerConfig,
     phi_cell: Optional[np.ndarray] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Detect Bragg-confirmed half-translation orbit for Stage-1 ``(u, v)`` & Stage-2 ``dz`` coupling."""
+    """Detect Bragg-confirmed half-translation orbit for coupled in-plane ``(u, v)`` and out-of-plane ``dz`` refinement."""
     if not (cfg.enable_bragg_symmetry_projection and ctx.has_2d_stem_signal):
         return None
     if cand.va_rc_px is None or cand.vb_rc_px is None:
@@ -4742,14 +4741,14 @@ def refine_neural_sample(
     vac_pad_pred_A: Optional[float] = None,
     folded_noise_floor: Optional[float] = None,
 ) -> RefinedCrystalResult:
-    """Decoupled three-stage 3D physics refinement of a single generated crystal.
+    """Decoupled three-step 3D physics refinement of a single generated crystal.
 
-    - Stage 1: Radiometric-visibility-SNR-weighted forward-STEM ``(u, v, shift)`` alignment
-      with co-columnar and Bragg-confirmed orbit coupling, while ``delta_z`` is frozen and
-      ``(a, b, gamma)`` remain locked to the 2D lattice prediction.
-    - Stage 2: Clash-gated out-of-plane ``delta_z`` relaxation under analytical Zintl-Klemm and
+    - Step 1: Radiometric-visibility-SNR-weighted forward-STEM ``(u, v, shift)`` alignment
+      with co-columnar and Bragg-confirmed orbit coupling, holding ``delta_z`` and
+      ``(a, b, gamma)`` fixed.
+    - Step 2: Clash-gated out-of-plane ``delta_z`` relaxation under analytical Zintl-Klemm and
       Pauling 3D coordination energy with ``ddz[iq] = z_sign * ddz[ip]`` orbit coupling (0 FFTs).
-    - Stage 3: ``0.000000 Å`` lattice preservation, ``c``-preserving vacuum safety, and
+    - Step 3: Fixed-lattice preservation, ``c``-preserving vacuum safety, and
       multi-vector Bragg-gated symmetry projection.
     """
     t0 = time.perf_counter()
@@ -4832,7 +4831,7 @@ def refine_neural_sample(
         rep_to_members.setdefault(rep, []).append(idx)
     n_free_uv = len(free_uv_reps)
 
-    # ---------------- STAGE 1: IN-PLANE (u, v, shift) WITH Delta_z FROZEN ----------------
+    # ---------------- STEP 1: IN-PLANE (u, v, shift) WITH Delta_z HELD FIXED ----------------
     dz_frozen = cand_in.delta_z.copy()
     do_lat = bool(c.refine_lattice and ctx.has_2d_stem_signal)
     do_shift = bool(ctx.has_2d_stem_signal)
@@ -5008,7 +5007,7 @@ def refine_neural_sample(
     else:
         L2_px_f, L2_A_f = L2_px_init, L2_A_init
 
-    # ---------------- STAGE 2: CLASH-GATED ORBIT-COUPLED Delta_z RELAXATION (0 FFTs) ----------------
+    # ---------------- STEP 2: CLASH-GATED ORBIT-COUPLED Delta_z RELAXATION (0 FFTs) ----------------
     dz_start, kicked_mask = initialize_buckling_if_clashing(L2_A_f, uv_stage1, dz_frozen, z_arr, rcovs)
     kicked_any = bool(np.any(kicked_mask))
     dz_f = dz_start.copy()
@@ -5143,7 +5142,7 @@ def refine_neural_sample(
                 dz_f = dz_start + res2.x * s_dz
                 dz_f = dz_f - float(np.mean(dz_f))
 
-    # ---------------- STAGE 3: LATTICE LOCK, c-PRESERVATION & BRAGG SYMMETRY ----------------
+    # ---------------- STEP 3: LATTICE PRESERVATION, c-PRESERVATION & BRAGG SYMMETRY ----------------
     if swapped_uv:
         a_out, b_out, g_out = b_f, a_f, g_f
         uv_out = (uv_stage1[:, ::-1]) % 1.0
@@ -5468,10 +5467,10 @@ def refine_and_rank_neural_samples(
     Pre-screens all ``K`` candidate 3D crystal draws with forward-STEM likelihood and
     Zintl-Klemm/Pauling 3D coordination energy, selects the top ``M`` (``M = 3..4``)
     diverse modes (retaining the top-1 neural posterior mode when informative
-    ``prior_logp`` or ``mode_rank`` is present), refines them via decoupled
-    Stage-1/Stage-2/Stage-3 trust-region physics while keeping ``(a, b, gamma)`` locked,
-    and ranks by prior-anchored forward-STEM and 3D coordination energy with an override
-    check protecting sterically clean, STEM-aligned top-1 predictions from noise-induced
+    ``prior_logp`` or ``mode_rank`` is present), refines them via decoupled three-step
+    trust-region physics while holding ``(a, b, gamma)`` fixed, and ranks by
+    prior-anchored forward-STEM and 3D coordination energy with an override check
+    protecting sterically valid, STEM-aligned top-1 predictions from noise-induced
     polymorph switching.
 
     If ``prior_weight`` is ``None`` (default), ``cfg.default_prior_weight`` is used.
@@ -5534,7 +5533,7 @@ def refine_and_rank_neural_samples(
             ),
         )
 
-    # Stage A: Pre-screen all K neural draws with exact forward-STEM + Zintl-Klemm/Pauling energy
+    # Step 1: Pre-screen all K neural draws with forward-STEM + Zintl-Klemm/Pauling energy
     scored: List[Tuple[float, ScoredCrystalResult, bool]] = []
     for idx, cand in enumerate(cand_list):
         sc = score_crystal_candidate(ctx, cand, cfg=c, orientation_mode=orientation_mode)
@@ -5543,7 +5542,7 @@ def refine_and_rank_neural_samples(
         scored.append((rank_obj, sc, is_anc))
     scored.sort(key=lambda item: item[0])
 
-    # Stage B: Analytical self-variants (1H<->1T, gated species swap) from top-2 draws
+    # Step 2: Analytical self-variants (1H<->1T, gated species swap) from top-2 draws
     if ctx.has_2d_stem_signal and scored:
         expanded: List[CrystalCandidate] = []
         for _ro, sc, _ia in scored[: min(2, len(scored))]:
@@ -5560,7 +5559,7 @@ def refine_and_rank_neural_samples(
             scored.append((sc_e.total_energy + hyst - eff_prior_weight * sc_e.candidate.prior_logp, sc_e, False))
         scored.sort(key=lambda item: item[0])
 
-    # Stage C: Select top-M neural modes (always keeping top-1 neural anchor when informative prior exists)
+    # Step 3: Select top-M neural modes (retaining top-1 neural anchor when informative prior exists)
     m_ref = min(max(int(top_m_refine), 1), len(scored))
     selected: List[Tuple[float, ScoredCrystalResult, bool]] = []
     if c.anchor_top1_neural_mode and has_informative_prior:
@@ -5593,7 +5592,7 @@ def refine_and_rank_neural_samples(
                 break
             selected.append(item)
 
-    # Stage D: Decoupled 3-stage physics refinement on selected top-M neural draws
+    # Step 4: Decoupled three-step physics refinement on selected top-M neural draws
     results: List[RefinedCrystalResult] = []
     anchor_res: Optional[RefinedCrystalResult] = None
     for _rank_obj, sc, is_anc in selected:
@@ -5637,7 +5636,7 @@ def refine_and_rank_neural_samples(
 
     results.sort(key=_final_rank_key)
 
-    # Stage E: Neural-prior-anchored trust-region override gate for clean, STEM-aligned top-1 anchors
+    # Step 5: Neural-prior-anchored trust-region override gate for sterically valid, STEM-aligned top-1 anchors
     if c.anchor_top1_neural_mode and has_informative_prior and (anchor_res is not None):
         anc_sc = anchor_res.refined_score
         anc_clean_aligned = bool(

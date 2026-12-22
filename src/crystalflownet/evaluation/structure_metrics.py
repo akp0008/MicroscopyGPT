@@ -115,7 +115,7 @@ class ParsedCrystal:
 
     crystal_id: str
     escaped_poscar: str
-    lattice_mat: np.ndarray  # shape (3, 3), row vectors in Angstrom
+    lattice_mat: np.ndarray  # shape (3, 3), row vectors in Å
     a: float
     b: float
     c: float
@@ -672,7 +672,7 @@ def _diagnose_unmatched_reason(
         pred, target, stol=stol, angle_tol=angle_tol, ltol=ltol
     )
     if reason == "matched":
-        # Edge boundary case where pymatgen and sandbox differ slightly near stol=0.5
+        # Edge boundary case where pymatgen and the NumPy/SciPy fallback differ slightly near stol=0.5
         return "coordinate_or_site_mismatch_stol"
     return reason
 
@@ -691,7 +691,8 @@ def match_structures_rms_dist(
     Args:
         pred: Parsed predicted crystal.
         target: Parsed reference crystal.
-        backend: `"auto"` (`pymatgen` if installed, else `"sandbox"`), `"pymatgen"`, or `"sandbox"`.
+        backend: `"auto"` (`pymatgen` when installed, else the NumPy/SciPy fallback), `"pymatgen"`,
+            or `"sandbox"` (explicitly selects the NumPy/SciPy fallback).
 
     Returns:
         `(rms_tuple_or_None, status_or_unmatched_reason, norm_length_A)`
@@ -1632,7 +1633,7 @@ def _run_self_test(backend: str = "auto") -> Dict[str, Any]:
     for idx, cid in enumerate(sample_ids):
         c = sample_ref[cid]
         if idx < 10:
-            # Small coordinate jitter (0.02 A Cartesian) + global fractional shift -> should match with small rms_dist
+            # Small coordinate jitter (0.02 Å Cartesian) + global fractional shift -> should match with small rms_dist
             cart_jitter = rng.normal(0.0, 0.015, size=c.frac_coords.shape)
             df_jitter = cart_jitter @ np.linalg.inv(c.lattice_mat)
             shifted_f = (c.frac_coords + df_jitter + np.array([0.37, 0.61, 0.02])) % 1.0
@@ -1683,7 +1684,7 @@ def _run_self_test(backend: str = "auto") -> Dict[str, Any]:
                 c.elements, c.frac_coords
             )
         elif idx < 23:
-            # Same lattice & species, severe coordinate scramble + steric clash (< 0.5 A) -> stol mismatch
+            # Same lattice & species, severe coordinate scramble + steric clash (< 0.5 Å) -> stol mismatch
             clash_f = np.zeros_like(c.frac_coords)
             for j in range(len(clash_f)):
                 clash_f[j] = np.array([(0.005 * j) % 1.0, (0.50 * (j % 2)) % 1.0, 0.50])

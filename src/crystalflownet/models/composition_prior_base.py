@@ -20,7 +20,7 @@ from src.crystalflownet.models.cell_periodic_features import COMP_PRIOR_V3_DIM, 
 FORM_BLANK_V32_DIM = 56
 REG_BLANK_V32_DIM = 4  # [is_low_grp4_d1, is_edge, edge_bvis_div10, edge_bvis_over_scale]
 
-# Universal textbook Shannon s-block cation crystal radii (Angstrom), indexed by atomic number Z
+# Universal textbook Shannon s-block cation crystal radii (Å), indexed by atomic number Z
 _S_BLOCK_CATION_RADIUS_BY_Z: Dict[int, float] = {
     3: 0.76,   # Li+
     4: 0.45,   # Be2+
@@ -34,7 +34,7 @@ _S_BLOCK_CATION_RADIUS_BY_Z: Dict[int, float] = {
     56: 1.35,  # Ba2+
 }
 
-# Universal textbook Pauling/Shannon closed-shell anion crystal radii (Angstrom), indexed by atomic number Z
+# Universal textbook Pauling/Shannon closed-shell anion crystal radii (Å), indexed by atomic number Z
 _ANION_CRYSTAL_RADIUS_BY_Z: Dict[int, float] = {
     1: 1.30,   # H-
     7: 1.46,   # N3-
@@ -306,12 +306,12 @@ def combine_blank_v31_and_v32_priors(
     compositions: Sequence[str],
     v31_non_mxene_weight: float = 0.75,
 ) -> np.ndarray:
-    """Combine `BlankCompPriorV3.1` and stoichiometry-gated `BlankCompPriorV3.2` predictions `(N, 11)`.
+    """Combine un-gated (`cp_blank_v31`) and stoichiometry-gated (`cp_blank_v32`) composition priors `(N, 11)`.
 
-    - On stacked multi-TM MXenes (`n_tm >= 2` with `B/C/N`), uses pure un-shifted `cp_blank_v32`
-      so held-out low-signal MXenes never inherit Group-4 `2x2` supercell scale inflation.
+    - On stacked multi-TM MXenes (`n_tm >= 2` with `B/C/N`), uses `cp_blank_v32` directly
+      so held-out low-signal MXenes do not inherit Group-4 `2x2` supercell scale inflation.
     - On non-MXene compositions, blends `w * cp_blank_v31 + (1 - w) * cp_blank_v32` (default `w = 0.75`)
-      and adopts `cp_blank_v32` multiplicity probabilities whenever un-gated `cp_blank_v31` predicted
+      and adopts `cp_blank_v32` multiplicity probabilities whenever `cp_blank_v31` predicted
       `Z_mult = 4` on a non-Group-4 composition.
     """
     v32 = np.asarray(cp_blank_v32, dtype=np.float32).copy()
@@ -461,7 +461,7 @@ class TorchBlankCompPriorV32Trainer:
         compositions: Sequence[str],
         glob_vecs: np.ndarray,
     ) -> np.ndarray:
-        """Extract V3.2 features and predict `(N, 11)` blank composition prior."""
+        """Extract stoichiometry-gated periodic/regime features and predict the `(N, 11)` blank composition prior."""
         form_v32, reg_blank_v32, scale_A = extract_blank_v32_batch(compositions, glob_vecs)
         return self.predict_tensors(
             elem_z=elem_z,

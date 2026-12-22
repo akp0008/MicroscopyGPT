@@ -1,6 +1,6 @@
 """High-precision subpixel 2D periodicity estimators for atomic-resolution STEM images.
 
-Implements three complementary estimators targeting < 0.002 A continuous precision:
+Implements three complementary subpixel 2D periodicity estimators:
   1. Continuous-frequency 2D multi-harmonic Fourier comb solver with split-window
      Fourier phase interferometry across diffraction orders (h, k) and harmonic-basin bounds.
   2. Exact local-overlap-normalized 2D autocorrelation (ZNCC & translation MSE via
@@ -334,11 +334,10 @@ def compute_overlap_surfaces(
 
 
 class ContinuousTranslationScorer:
-    """Fast separable 4-tap analytical cubic B-spline translation evaluator & ESM Gauss-Newton refiner.
+    """Separable 4-tap analytical cubic B-spline translation evaluator and ESM Gauss-Newton refiner.
 
-    Achieves identical floating-point precision (< 1e-11) to `scipy.ndimage.map_coordinates(order=3)`
-    at ~18x higher speed by exploiting uniform grid shift separability and analytical B-spline
-    derivatives, plus sub-milli-pixel score memoization.
+    Exploits uniform-grid shift separability, analytical B-spline derivatives, and memoized
+    shift scores to match ``scipy.ndimage.map_coordinates(order=3)`` within ``1e-11``.
     """
 
     def __init__(self, image: np.ndarray, margin: int = 2) -> None:
@@ -361,8 +360,8 @@ class ContinuousTranslationScorer:
         self.hf_laplacian_std = float(np.median(np.abs(cb)) * 1.4826)
 
         # Zero-phase matched low-pass filter when pixel noise is detected (e.g. var=0.02, sigma=1):
-        # STEMConv probe width is 0.5 A = 10.0 px, so frequencies < 5 px wavelength are pure noise.
-        # Symmetric Gaussian convolution commutes identically with translation -> ZERO bias, ~4x lower variance.
+        # STEMConv probe width is 0.5 A = 10.0 px, so wavelengths < 5 px are dominated by pixel noise.
+        # Symmetric Gaussian convolution commutes with spatial translation, reducing shift variance without bias.
         if self.hf_laplacian_std > 0.8:
             work_img = ndimage.gaussian_filter(self.img, sigma=2.0, mode="nearest")
             self.margin = max(self.margin, 5)
@@ -405,7 +404,7 @@ class ContinuousTranslationScorer:
     def _overlap_ranges(
         self, tx: float, ty: float, min_span: int = 8
     ) -> Optional[Tuple[int, int, int, int]]:
-        """Return `(x0, x1, y0, y1)` keeping all 4 cubic B-spline taps `[k-1 .. k+2]` strictly in `[0, W-1]`."""
+        """Return ``(x0, x1, y0, y1)`` keeping all 4 cubic B-spline taps ``[k-1 .. k+2]`` within ``[0, W-1]``."""
         m = max(self.margin, 2)
         kx = int(math.floor(tx))
         ky = int(math.floor(ty))
@@ -1324,7 +1323,7 @@ def estimate_realspace_columns(
     scale = pixel_scale if pixel_scale is not None else PixelScaleConfig.atomgpt_stemconv()
     sc = scorer if scorer is not None else ContinuousTranslationScorer(image)
 
-    # Adaptive smoothing: 1.75 px when var=0.02 + sigma=1 noise is present, 1.2 px on clean synthetic
+    # Adaptive smoothing: 1.75 px when var=0.02 + sigma=1 noise is present, 1.2 px on low-noise images
     sig_sm = 1.75 if sc.hf_laplacian_std > 0.8 else 1.20
     peaks = _subpixel_peak_centroids(sc.img, sigma_smooth=sig_sm, margin=3, max_peaks=110)
     if len(peaks) < 2:

@@ -287,7 +287,7 @@ def precompute_stem_views_np(imgs_128_f16: np.ndarray) -> Tuple[np.ndarray, np.n
 
 
 class FastPrepooledSTEMEncoder(nn.Module):
-    """Fast orientation-preserving STEM encoder over precomputed `(img_64, row_128, col_128)`."""
+    """Orientation-preserving STEM encoder over precomputed `(img_64, row_128, col_128)`."""
 
     def __init__(self, in_channels: int = 4, d_out: int = 128, dropout: float = 0.08):
         super().__init__()
@@ -385,7 +385,7 @@ class NeuralCompositionPriorNet(nn.Module):
         h_f = self.form_enc(torch.cat([form_phys, regime_vec], dim=-1))
         h = self.trunk(torch.cat([h_c, h_f], dim=-1))
 
-        # Covalent bond-sum physical scale anchor (clamped safely to [1.8, 6.0] A)
+        # Covalent bond-sum physical scale anchor (clamped to [1.8, 6.0] Å)
         scale_A = form_phys[:, 8].clamp(min=1.8, max=6.0)
         raw = self.ab_area_head(h)
         a_pred = (scale_A * torch.exp(raw[:, 0].clamp(-1.2, 1.5))).clamp(1.8, 16.0)
@@ -737,7 +737,7 @@ class NeuralCellMultiplicityNetV2(nn.Module):
     @staticmethod
     def _compute_pairwise_and_partners(
         hyp_abg: torch.Tensor,
-        hyp_aux: torch.Tensor,  # (B, M, 10): [ncc, vp_rmse, vp_bic, c_center, align_va_row, pg_mu, pg_mv, pg_gu, pg_gv, pg_cc]
+        hyp_aux: torch.Tensor,  # (B, M, 13): [ncc, vp_rmse, vp_bic, c_center, align_va_row, pg_mu, pg_mv, pg_gu, pg_gv, pg_cc, odd_u, odd_v, surf_sign]
         hyp_mask: torch.Tensor,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         B, M, _ = hyp_abg.shape
@@ -759,7 +759,7 @@ class NeuralCellMultiplicityNetV2(nn.Module):
         log_ar = torch.log(ari / arj).clamp(-2.5, 2.5)
         ar_ratio = (ari / arj).clamp(0.1, 10.0)
 
-        # Exact (a,b)<->(b,a) swap detector (requires a .= b by >= 0.04 A)
+        # Exact (a, b) <-> (b, a) swap detector (requires |a - b| > 0.04 Å)
         not_sq = (torch.abs(ai - bi) > 0.04).float()
         is_ab_swap = not_sq * torch.exp(-(((ai - bj) / 0.10) ** 2 + ((bi - aj) / 0.10) ** 2 + ((gi - gj) / 3.0) ** 2))
         is_ab_swap = is_ab_swap * valid_off.float()
@@ -823,10 +823,10 @@ class NeuralCellMultiplicityNetV2(nn.Module):
         elem_feat: torch.Tensor,
         elem_mask: torch.Tensor,
         glob_feat: torch.Tensor,
-        form_phys: torch.Tensor,     # (B, 18) deterministic periodic-table descriptors
+        form_phys: torch.Tensor,     # (B, 30) deterministic periodic-table descriptors
         hyp_feat: torch.Tensor,      # (B, M, 71) standardized analytical geom+physics
-        hyp_abg: torch.Tensor,       # (B, M, 3) raw Angstroms & deg
-        hyp_aux: torch.Tensor,       # (B, M, 10) raw physics
+        hyp_abg: torch.Tensor,       # (B, M, 3) raw Å & deg
+        hyp_aux: torch.Tensor,       # (B, M, 13) raw physics
         hyp_mask: torch.Tensor,
     ) -> Dict[str, torch.Tensor]:
         h_img, h_row, h_col = self.img_encoder(img_128)
@@ -852,7 +852,7 @@ class NeuralCellMultiplicityNetV2(nn.Module):
         swap_partner_feat = torch.bmm(w_swap_norm, hyp_feat)
         swap_diff = (hyp_feat - swap_partner_feat) * has_swap
 
-        # Dynamic within-pool, direct-agreement & log-scale analytical physics features (23 dims)
+        # Dynamic within-pool, direct-agreement & log-scale analytical physics features (27 dims)
         a_m = hyp_abg[:, :, 0].clamp(min=0.5)
         b_m = hyp_abg[:, :, 1].clamp(min=0.5)
         g_m = hyp_abg[:, :, 2].clamp(min=30.0, max=150.0)
@@ -1084,7 +1084,7 @@ def decode_neural_cell_v2_proposals(
 
 
 class TorchNeuralCellV2Trainer:
-    """Fast GPU trainer & exact 2-view `C_2` (`rot180`) TTA predictor for `NeuralCellMultiplicityNetV2`."""
+    """GPU trainer & exact 2-view `C_2` (`rot180`) TTA predictor for `NeuralCellMultiplicityNetV2`."""
 
     def __init__(self, cfg: NeuralCellV2Config, device: str = "auto", seed: int = 42):
         self.cfg = cfg
@@ -1236,7 +1236,7 @@ class TorchNeuralCellV2Trainer:
                 good_b = has_good[idx]
                 n_good = good_b.float().sum().clamp(min=1.0)
 
-                # 1. Clean non-grid soft-target CE
+                # 1. Non-grid soft-target cross-entropy
                 loss_cand = (-(q_target[idx] * log_p).sum(dim=-1) * good_b.float()).sum() / n_good
 
                 # 2. Direct expected-L1 lattice loss over candidate posterior

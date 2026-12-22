@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Inference and archive builder for CrystalFlowNet-V5 on C2DB HAADF-STEM inputs.
+"""Inference and archive builder for CrystalFlowNet on C2DB HAADF-STEM inputs.
 
 Loads `(image, composition)` test inputs via `src.crystalflownet.data.loader.load_test_inputs`
 and a compressed model bundle (`crystalflownet_v5_neural_bundle.pt.gz`), then runs:
   1. Analytical 2D equivalence-orbit proposals (`extract_v5_orbit_measurements`) and
      basis-convention / stoichiometry features (`extract_all_v5_convention_features`).
-  2. 10-fold `V5BlankEdgeNet` and orbit-ranking ensemble (`V5PLEFTOrbitNet`,
-     `V5JointZOrbitNet`, `V5PairwiseResMLPNet`) pooled via product-of-experts, optional
-     `V5RectSwapCNN` within-pair swap disambiguation, and minimum-expected-L1 decoding
-     subject to `2 <= Z_mult * n_reduced <= 12`.
+  2. 10-fold `V5BlankEdgeNet` composition/edge prior and orbit-ranking ensemble
+     (`V5PLEFTOrbitNet`, `V5JointZOrbitNet`, `V5PairwiseResMLPNet`) pooled via
+     product-of-experts, optional `V5RectSwapCNN` within-pair swap disambiguation, and
+     minimum-expected-L1 decoding subject to `2 <= Z_mult * n_reduced <= 12`.
   3. 10-fold proper-`SO(3)` `NeuralMultiModeCrystalFlowModel` ODE sampling
      (`sample_crystal_flow_any_natoms`, seeded per item by SHA-256 of `(image, composition)`
      and fold index) with cross-fold 3D medoid consensus ordering.
   4. Visibility-weighted coordinate refinement (`refine_and_rank_3d_samples_v5` with
      `allow_micro_lattice=False`), 30-model `V5SlabCNet` `c`-axis prediction
-     (`c >= h_slab + 11.5 A`), and VASP5/JARVIS POSCAR serialization
+     (`c >= h_slab + 11.5 Å`), and VASP5/JARVIS POSCAR serialization
      (`snap_lengths_0p01=True`).
 
 Outputs seven deterministic `AI-AtomGen-stem*-c2db-test-*.csv.zip` archives (352 rows
@@ -22,7 +22,7 @@ each, header `id,prediction`) and a JSON manifest recording bundle and archive S
 digests.
 
 CLI usage:
-  python scripts/predict.py --bundle-path <bundle.pt.gz> --output-dir <dir> --manifest-json <manifest.json>
+  python scripts/predict.py --bundle <bundle.pt.gz> --output-dir <dir> --manifest-json <manifest.json>
   Pass `--pack-from-gate2 <ckpt_dir>` to assemble the `.pt.gz` bundle from 10-fold
   checkpoints (optionally with `--skip-inference`).
 """
@@ -103,7 +103,7 @@ def sha256_file(path: Path) -> str:
 
 
 def save_v5_bundle_gz(bundle_payload: Dict[str, Any], out_path: Path, compresslevel: int = 6) -> Dict[str, Any]:
-    """Serialize a V5 model bundle dict to deterministic gzipped `.pt.gz` (mtime=0) and return size and SHA-256 metadata."""
+    """Serialize a CrystalFlowNet model bundle dict to deterministic gzipped `.pt.gz` (mtime=0) and return size and SHA-256 metadata."""
     buf = io.BytesIO()
     torch.save(bundle_payload, buf)
     raw_bytes = buf.getvalue()
@@ -143,7 +143,7 @@ def pack_v5_bundle_from_gate2_dir(
     schemes: Sequence[str] = ("rep_folds_3155", "group_folds_3155"),
     reuse_v4_stage2_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Pack 10-fold Stage-1, optional swap-CNN, and Stage-2 checkpoints into a single `.pt.gz` bundle."""
+    """Pack 10-fold cell-ranking, optional swap-CNN, coordinate-flow, and slab-height checkpoints into a single `.pt.gz` bundle."""
     s1_dir = gate2_dir / "stage1_ckpts"
     flow_dir = gate2_dir / "stage2_flow_ckpts"
     slab_dir = gate2_dir / "stage2_slabc_ckpts"
@@ -288,7 +288,7 @@ def _draw_pair_dist_3d(
     dz2: np.ndarray,
     cmat: np.ndarray,
 ) -> float:
-    """Compute wrapped periodic 3D RMS distance (A) between two candidate atomic configurations."""
+    """Compute wrapped periodic 3D RMS distance (Å) between two candidate atomic configurations."""
     duv = torus_wrap_np(uv1 - uv2)
     dxy = duv @ cmat
     ddz = dz1 - dz2
@@ -386,7 +386,7 @@ def predict_v5_from_inputs(
     device: str = "cuda",
     workers: int = 20,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """Run end-to-end crystal reconstruction on `(img_uint8, composition)` inputs using a loaded V5 bundle."""
+    """Run end-to-end crystal reconstruction on `(img_uint8, composition)` inputs using a loaded model bundle."""
     t_all = time.perf_counter()
     resolved_dev = ("cuda" if torch.cuda.is_available() else "cpu") if device in ("", "auto", None) else device
     n = len(inputs)
@@ -394,7 +394,7 @@ def predict_v5_from_inputs(
     mp_ctx = multiprocessing.get_context("spawn")
     ens_cfg = bundle["ensemble_config"]
 
-    # Stage 0: Analytical 2D orbit proposals and basis-convention features
+    # 1. Analytical 2D orbit proposals and basis-convention features
     t0 = time.perf_counter()
     an_tasks = [(i, np.asarray(inputs[i][0], dtype=np.uint8), str(inputs[i][1])) for i in range(n)]
     with ProcessPoolExecutor(max_workers=min(n_w, n), mp_context=mp_ctx) as ex:
@@ -493,7 +493,7 @@ def predict_v5_from_inputs(
             hyp_mask[i, :m] = True
             extra_pair_asym[i, :m, :m, :] = np.asarray(cent["pair_asym"][:m, :m, :], dtype=np.float32)
 
-    # Stage 1: V5BlankEdgeNet and multi-family orbit ensemble
+    # 2. Composition/edge prior (V5BlankEdgeNet) and multi-family orbit-ranking ensemble
     t1 = time.perf_counter()
     cp_preds = []
     for b_state in bundle["v5_blank_edge_models"]:
@@ -623,7 +623,7 @@ def predict_v5_from_inputs(
         )
     t_s1 = time.perf_counter() - t1
 
-    # Stage 2: 10-fold SO(3) flow sampling and cross-fold medoid consensus ordering
+    # 3. 10-fold proper-SO(3) flow sampling and cross-fold medoid consensus ordering
     t2 = time.perf_counter()
     phi_tasks = [
         (i, np.asarray(inputs[i][0], dtype=np.uint8), decoded_cells[i]["top_k"][0]["va_rc_px"], decoded_cells[i]["top_k"][0]["vb_rc_px"], bool(is_low[i]))
@@ -679,7 +679,7 @@ def predict_v5_from_inputs(
         draws_all[i] = _rank_draws_consensus(draws_all[i], float(p0["a"]), float(p0["b"]), float(p0["gamma_deg"]))
     t_s2 = time.perf_counter() - t2
 
-    # Stage 3: Visibility-weighted coordinate refinement, V5SlabCNet c-axis prediction, and POSCAR serialization
+    # 4. Visibility-weighted coordinate refinement, V5SlabCNet c-axis prediction, and POSCAR serialization
     t3 = time.perf_counter()
     slab_cls = TorchNeuralSlabCTrainer if ens_cfg.get("slab_c_kind") == "v4_neural_slab_c" else TorchV5SlabCTrainer
     slab_trainers = [slab_cls.from_state_dict_bundle(b, device=resolved_dev) for b in bundle["v5_slab_c_models"]]
@@ -834,7 +834,7 @@ def ensure_v5_bundle_available(
     bundle_url: str = "",
     expected_sha256: str = "",
 ) -> str:
-    """Download the V5 bundle from `bundle_url` if absent locally and verify its SHA-256 digest."""
+    """Download the model bundle from `bundle_url` if absent locally and verify its SHA-256 digest."""
     bp = Path(bundle_path)
     exp = expected_sha256.strip().lower()
     if not bp.exists():
@@ -863,7 +863,7 @@ def run_v5_test_submission(
     bundle_url: str = "",
     mirror_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Run test-split inference from a V5 bundle and write all seven C2DB AtomGen `.csv.zip` archives and manifest."""
+    """Run test-split inference from a model bundle and write all seven C2DB AtomGen `.csv.zip` archives and manifest."""
     actual_sha = ensure_v5_bundle_available(bundle_path, bundle_url=bundle_url, expected_sha256=expected_sha256)
 
     bundle = load_v5_bundle(bundle_path)

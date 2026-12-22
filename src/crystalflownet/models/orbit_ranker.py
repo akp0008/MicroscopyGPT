@@ -15,7 +15,7 @@ PyTorch architectures for unit-cell convention selection and multiplicity predic
      ``PLE + SwiGLU`` residual highway with two rounds of pairwise-difference message passing
      and all-pairs ``AntisymmetricOrbitTournament``.
   4. ``TorchV5OrbitTrainer``:
-     GPU trainer with unsupervised fold-only PLE quantile-knot calibration, focal-weighted
+     GPU trainer with unsupervised training-split PLE quantile-knot calibration, focal-weighted
      counterfactual contrastive pairwise margin loss on ``(swap_ab, sqrt2_diag, 2x/0.5x,
      oblique_rect)`` competitors, expected-L1 objective, joint ``(cell, Z)`` NLL,
      and Bayes-optimal minimum-expected-L1 decoding.
@@ -509,7 +509,7 @@ class _V5SharedContextEncoder(nn.Module):
 
 
 class V5PLEFTOrbitNet(nn.Module):
-    """Family 1: PLE + SwiGLU Feature-Group FT-Transformer + All-Pairs Antisymmetric Tournament."""
+    """PLE + SwiGLU feature-group FT-Transformer with all-pairs antisymmetric orbit tournament."""
 
     def __init__(self, cfg: V5OrbitConfig):
         super().__init__()
@@ -682,7 +682,7 @@ class V5PLEFTOrbitNet(nn.Module):
 
 
 class V5JointZOrbitNet(nn.Module):
-    """Family 2: Joint `(candidate m, Z_mult k)` `3M`-token Set-Transformer + Antisymmetric Tournament.
+    """Joint `(candidate m, Z_mult k)` `3M`-token Set-Transformer with antisymmetric orbit tournament.
 
     Scores all `3M` joint hypotheses `(a_m, b_m, gamma_m, Z_k)` directly so steric packing
     and multiplicity compete inside the same partition function, then derives coherent
@@ -891,7 +891,7 @@ class V5JointZOrbitNet(nn.Module):
 
 
 class V5PairwiseResMLPNet(nn.Module):
-    """Family 3: PLE + SwiGLU Residual Highway with Pairwise-Difference Message Passing."""
+    """PLE + SwiGLU residual highway with pairwise-difference message passing and antisymmetric tournament."""
 
     def __init__(self, cfg: V5OrbitConfig):
         super().__init__()
@@ -1180,7 +1180,7 @@ class TorchV5OrbitTrainer:
         dev = self.device
 
         g_norm, f_norm, h_norm = self._fit_scalers(glob_raw, form_raw, hyp_raw, hyp_mask)
-        # Fit unsupervised PLE knots on training fold X only
+        # Fit unsupervised PLE quantile knots on the training split
         with torch.no_grad():
             cp_t = torch.from_numpy(comp_prior.astype(np.float32))
             cp_n = self.net.ctx_enc.normalize_comp_prior(cp_t, torch.ones((len(comp_prior), 1))).numpy()
@@ -1302,7 +1302,7 @@ class TorchV5OrbitTrainer:
                     img_b = img_b + 0.015 * torch.randn_like(img_b)
                     hyp_b = (hyp_b + 0.020 * torch.randn_like(hyp_b)) * hm_b.unsqueeze(-1).float()
                     # Simulated 1D edge-on masking on 6% of regular top-view crystals (including setting the
-                    # edge-stripe regime flag so is_edge_on_stripe represents ALL stoichiometries, not just 7 rows)
+                    # edge-stripe regime flag so the edge-on branch trains across diverse stoichiometries)
                     sim_edge = (torch.rand((len(idx),), device=dev) < 0.06) & (~low_g[idx]) & (~edge_g[idx])
                     if sim_edge.any():
                         stripe_img = img_b.mean(dim=3, keepdim=True).expand_as(img_b)

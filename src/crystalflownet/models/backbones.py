@@ -271,7 +271,7 @@ class CompositionSetTransformer(nn.Module):
 
     Combines continuous first-principles periodic-table descriptors with a
     regularized atomic-number embedding (with element-ID dropout during training
-    so unseen compositions on group_folds generalize smoothly via periodic physics).
+    so unseen compositions generalize smoothly via periodic-table descriptors).
     """
 
     def __init__(
@@ -403,7 +403,7 @@ class PeriodicCellFieldEncoder(nn.Module):
 
 
 def build_4ch_stem_tensor_np(img_uint8: np.ndarray, out_size: int = 128) -> np.ndarray:
-    """Fast analytical 4-channel `(4, out_size, out_size)` orientation-preserving STEM tensor.
+    """Analytical 4-channel `(4, out_size, out_size)` orientation-preserving STEM tensor.
 
     Channels:
       [0] norm_stem: intensity normalized to `[0, 1]` via `/255.0` (preserves low-signal amplitude)
@@ -417,7 +417,7 @@ def build_4ch_stem_tensor_np(img_uint8: np.ndarray, out_size: int = 128) -> np.n
     raw = np.asarray(img_uint8, dtype=np.float32)
     ch0 = raw / 255.0
 
-    # Zero-mean difference-of-Gaussians matched filter (probe ~10 px = 0.5 A vs bg 28 px)
+    # Zero-mean difference-of-Gaussians matched filter (sigma=1.8 px vs background sigma=9.0 px)
     mu = float(np.mean(raw))
     sd = float(np.std(raw))
     if sd > 1e-3:

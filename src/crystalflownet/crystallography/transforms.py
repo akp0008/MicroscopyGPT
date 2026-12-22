@@ -1,12 +1,11 @@
-"""Task 2 & Task 3: Code-verified forward C2DB -> JARVIS Surface -> STEM transformation chain & inverse basis rules.
+"""Forward C2DB-to-STEM crystallographic transformation chain and inverse basis analysis.
 
-Exact forward transformation chain verified from:
-- `external/atomgpt/atomgpt/scripts/c2db.py` (lines 284-294, 402-407)
-- `external/atomgpt/atomgpt/inverse_models/vision_dataset.py` (lines 82-214, 242-443, 810-850)
-- `external/jarvis/jarvis/analysis/structure/spacegroup.py` (lines 164-672)
-- `external/jarvis/jarvis/analysis/defects/surface.py` (lines 33-248)
-- `external/jarvis/jarvis/core/atoms.py` (lines 1318-1344, 1752-1802, 2228-2289)
-- `external/jarvis/jarvis/analysis/stem/convolution_apprx.py` (lines 13-192)
+Implements the forward transformation from 3D C2DB crystal parameters ``(a, b, c, alpha, beta, gamma)``
+and fractional coordinates through ``Spacegroup3D`` conventional standardization and
+``Surface([0, 0, 1], layers=1, vacuum=18.0 A)`` into ``256 x 256`` STEM ``(row, col)`` image
+coordinates at ``0.05 A/px`` (``12.75 A`` center-to-center span), along with 2D Lagrange-Gauss
+primitive basis reduction, ``32 x 32`` folded unit-cell motif extraction, and inverse C2DB
+lattice-``a`` candidate generation and cross-validated predictor evaluation.
 """
 
 import json
@@ -45,19 +44,24 @@ from jarvis.core.lattice import Lattice
 
 from src.crystalflownet.crystallography.caption_stats import anonymous_stoichiometry, parse_formula_counts
 
-PX_SCALE_ANGSTROM: float = 0.05  # Exact 0.05 A/px (20.0 px/A) in STEMDatasetGenerator.__init__ line 253
+PX_SCALE_ANGSTROM: float = 0.05  # STEM pixel scale: 0.05 A/px (20.0 px/A)
 IMAGE_SIZE_PX: int = 256
-FOV_SPAN_ANGSTROM: float = PX_SCALE_ANGSTROM * (IMAGE_SIZE_PX - 1)  # 12.75 A
+FOV_SPAN_ANGSTROM: float = PX_SCALE_ANGSTROM * (IMAGE_SIZE_PX - 1)  # 12.75 A center-to-center span
 
 
 def realspace_unitcell_features(img: np.ndarray, sa: float, sb: float, sgam: float) -> Dict[str, float]:
-    """Fold a 256x256 STEM image onto one rendered `(sa, sb, sgam)` unit cell and extract real-space motif symmetry.
+    """Fold a ``256 x 256`` STEM image onto one rendered ``(sa, sb, sgam)`` unit cell and extract real-space motif symmetry.
 
-    Uses ONLY the 256x256 image and measured rendered cell `(sa, sb, sgam)` (100% test-time observable):
-    - `rs_c4`: 90-degree C4 rotational correlation around the brightest atomic column `(0, 0)` (separates
-      C4-symmetric `P4/nmm` n-glide squares from polar chevron `Amm2/C2/m` 45-deg centered squares).
-    - `edge_mid`: normalized intensity at `(0.5, 0)` and `(0, 0.5)` edge midpoints (disjointly separates
-      2-column flat rocksalt `AB` monolayers `edge_mid <= 0.0417` from 4-column `P4/mmm` `AB` `edge_mid >= 0.0562`).
+    Samples interior pixels ``[16:240, 16:240]`` in ``(row, col)`` coordinates (at ``0.05 A/px``)
+    onto a ``32 x 32`` periodic ``[0, 1)^2`` torus anchored with the brightest column at ``(0, 0)``,
+    given rendered cell lengths ``sa, sb`` (Angstroms) and included angle ``sgam`` (degrees).
+
+    Returns:
+        Dict with ``rs_c4`` (90-degree rotational correlation separating C4-symmetric ``P4/nmm``
+        squares from centered chevron cells), ``i_00`` (normalized peak at ``(0, 0)``),
+        ``i_hh`` (normalized intensity near ``(0.5, 0.5)``), and ``edge_mid`` (mean normalized
+        intensity near ``(0.5, 0)`` and ``(0, 0.5)``, separating 2-column rocksalt ``AB`` from
+        4-column ``P4/mmm`` ``AB``).
     """
     if sa <= 0.5 or sb <= 0.5 or sb > 14.5 or sa > 14.5:
         return {"rs_c4": 0.0, "i_00": 0.0, "i_hh": 0.0, "edge_mid": 0.0}
@@ -191,12 +195,15 @@ def forward_c2db_to_surface(
     angle_tolerance: float = 5.0,
     detruncate_caption_angle: bool = True,
 ) -> Dict[str, Any]:
-    """Execute the exact `vision_dataset.py` forward crystallographic transformation chain to rendered `(row, col)` vectors.
+    """Transform a 3D crystal cell through ``Spacegroup3D`` and ``Surface([0, 0, 1])`` into STEM ``(row, col)`` vectors.
 
-    Note on caption angle de-truncation:
-    `vision_dataset.py` line 287 formats angles with `str(int(x))` (floor truncation), turning `119.9999 deg`
-    into `"119"` and `59.9999 deg` into `"59"`. Setting `detruncate_caption_angle=True` restores `120.0` (resp. `60.0`)
-    when `int(gamma) == 119` (resp. `59`) and `|a - b| <= 0.02 A`.
+    Applies ``Lattice.from_parameters``, two passes of ``Spacegroup3D`` conventional
+    standardization, and ``Surface([0, 0, 1], layers=1, vacuum=18.0 A)`` centered around the
+    origin. Cartesian ``X`` maps to image row axis 0 and Cartesian ``Y`` maps to image column
+    axis 1 at ``0.05 A/px``.
+
+    When ``detruncate_caption_angle=True``, integer floor-truncated angles ``119 deg`` and
+    ``59 deg`` with ``|a - b| <= 0.02 A`` are restored to ``120.0 deg`` and ``60.0 deg``.
     """
     eff_gamma = float(gamma)
     if detruncate_caption_angle:
@@ -220,7 +227,7 @@ def forward_c2db_to_surface(
     )
 
     # In STEMConv.superpose_deltas: Cartesian X -> row (vertical axis 0), Cartesian Y -> col (horizontal axis 1)
-    v1_rc_ang = surf.lattice_mat[0, :2].copy()  # [||a1||, 0.0] -> purely along vertical image rows.
+    v1_rc_ang = surf.lattice_mat[0, :2].copy()  # [||a1||, 0.0], aligned along the vertical image row axis.
     v2_rc_ang = surf.lattice_mat[1, :2].copy()  # [a2_row, a2_col]
     v1_rc_px = v1_rc_ang / PX_SCALE_ANGSTROM
     v2_rc_px = v2_rc_ang / PX_SCALE_ANGSTROM
@@ -353,7 +360,12 @@ def evaluate_seven_basis_predictors(
     unitcell_motif_features: Optional[Sequence[Dict[str, float]]] = None,
     seed: int = 20261218,
 ) -> Dict[str, Any]:
-    """Evaluate all 7 Task 3 basis predictors across all 3,155 training records (5-fold OOF for predictor vii)."""
+    """Evaluate seven 2D-to-C2DB lattice-``a`` predictors across surface-transformed records.
+
+    Compares six direct geometric/conventional estimators ``(i)-(vi)`` and a 5-fold
+    cross-validated stoichiometry- and motif-conditioned inverse map ``(vii)``, returning
+    per-predictor error metrics (in Angstroms) and invertibility subcategory breakdowns.
+    """
     rows = [dict(r) for r in verification_rows]
     N = len(rows)
     targets = np.array([float(r["a"]) for r in rows], dtype=np.float64)
@@ -400,7 +412,7 @@ def evaluate_seven_basis_predictors(
     pred_v = np.array([_row_aligned_prim(r) for r in rows])
     pred_vi = np.array([r["cvn1_abc"][0] if not r["real_is_low_sig"] else global_med for r in rows])
 
-    # Predictor (vii): Strictly out-of-fold 5-fold CV crystallographic inverse map
+    # Predictor (vii): 5-fold cross-validated crystallographic inverse map
     rng = np.random.RandomState(seed)
     perm = rng.permutation(N)
     fold_of = np.zeros(N, dtype=np.int32)

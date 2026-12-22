@@ -199,7 +199,7 @@ def main() -> None:
     with open(CONV_3155_PKL, "rb") as f:
         conv_by_id: Dict[str, Dict[str, Any]] = pickle.load(f)["by_id"]
 
-    # Load base Stage-1 posteriors to identify active swap pairs for OOF evaluation
+    # Load base orbit-ranking posteriors to identify active swap pairs for OOF evaluation
     base_p_by_scheme: Dict[str, np.ndarray] = {}
     for sc in schemes:
         zp = np.load(gate2_dir / f"stage1_3155_{sc}_posteriors.npz")

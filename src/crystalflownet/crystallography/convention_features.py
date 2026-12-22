@@ -96,7 +96,7 @@ _ANION_ION_RADIUS_BY_Z: Dict[int, float] = {
 }
 
 V5_CHEM_CONV_FEATURE_NAMES: Tuple[str, ...] = (
-    # [0.15] Partitioned Bond & Packing Scales (16)
+    # [0:16] Partitioned Bond & Packing Scales (16)
     "chem_d_metal_chalc_norm",
     "chem_d_metal_hal_norm",
     "chem_d_metal_pnic_norm",
@@ -113,7 +113,7 @@ V5_CHEM_CONV_FEATURE_NAMES: Tuple[str, ...] = (
     "chem_r_anion_mean_norm",
     "chem_r_cov_span_norm",
     "chem_shannon_ionicity_shift",
-    # [16.35] Periodic-Table Group, d-Shell, Lone-Pair & Zintl Electronic Descriptors (20)
+    # [16:36] Periodic-Table Group, d-Shell, Lone-Pair & Zintl Electronic Descriptors (20)
     "chem_frac_grp1_2_s",
     "chem_frac_grp3_4",
     "chem_frac_grp5",
@@ -134,7 +134,7 @@ V5_CHEM_CONV_FEATURE_NAMES: Tuple[str, ...] = (
     "chem_d1_peierls_gate",
     "chem_d7_dimer_gate",
     "chem_zintl_anion_dimer_deficit",
-    # [36.49] Per-Atom Z^1.7 Scattering Hierarchy & Pseudo-Isoelectronic Visibility (14)
+    # [36:50] Per-Atom Z^1.7 Scattering Hierarchy & Pseudo-Isoelectronic Visibility (14)
     "chem_z17_min_over_max",
     "chem_z17_species_second_over_first",
     "chem_z17_heavy_frac",
@@ -149,7 +149,7 @@ V5_CHEM_CONV_FEATURE_NAMES: Tuple[str, ...] = (
     "chem_n_vis_atoms_z1_norm",
     "chem_chalc_hal_dchi_norm",
     "chem_en_std_norm",
-    # [50.63] Multiplicity Legality (n_atoms <= 12, n-Glide Parity) & Stoichiometry Classes (14)
+    # [50:64] Multiplicity Legality (n_atoms <= 12, n-Glide Parity) & Stoichiometry Classes (14)
     "chem_n_red_over_12",
     "chem_z1_legal_sign",
     "chem_z2_legal_sign",
@@ -274,7 +274,7 @@ V5_CAND_CONV_GROUP_SLICES: Tuple[Tuple[int, int], ...] = (
 )
 
 V5_PAIR_ASYM_FEATURE_NAMES: Tuple[str, ...] = (
-    # [0.7] General Physics & Legal Packing Tournament Diffs (8)
+    # [0:8] General Physics & Legal Packing Tournament Diffs (8)
     "pair_vp_xpred_r2_diff",
     "pair_vp_cal_r2_diff",
     "pair_vp_rmse_adv",
@@ -283,7 +283,7 @@ V5_PAIR_ASYM_FEATURE_NAMES: Tuple[str, ...] = (
     "pair_legal_eta_adv",
     "pair_legal_vol3d_adv",
     "pair_steric_floor_diff",
-    # [8.17] Gated (a, b) <-> (b, a) Axis-Swap Tournament Channels (10)
+    # [8:18] Gated (a, b) <-> (b, a) Axis-Swap Tournament Channels (10)
     "pair_swap_frame_unswapped_diff",
     "pair_swap_surf_branch_x_sign",
     "pair_swap_pg_mirror_asym_diff",
@@ -294,7 +294,7 @@ V5_PAIR_ASYM_FEATURE_NAMES: Tuple[str, ...] = (
     "pair_swap_bragg_20_02_diff",
     "pair_swap_stoich_convention_x_sign",
     "pair_swap_pentagonal_12_diff",
-    # [18.26] Gated 2x Centered-Rect / sqrt(2) Square vs 0.5x Primitive Subcell Channels (9)
+    # [18:27] Gated 2x Centered-Rect / sqrt(2) Square vs 0.5x Primitive Subcell Channels (9)
     "pair_2x_c_center_evidence",
     "pair_2x_odd_hk_evidence",
     "pair_2x_nglide_even_z_impossibility",
@@ -304,7 +304,7 @@ V5_PAIR_ASYM_FEATURE_NAMES: Tuple[str, ...] = (
     "pair_2x_flat_rocksalt_ab_expand",
     "pair_2x_grp4_mxy_peierls_expand",
     "pair_2x_stoich_122_vs_mx3_sign",
-    # [27.31] Gated Supercell 2x/4x & Same-Area Unimodular Shear Tournament Channels (5)
+    # [27:32] Gated Supercell 2x/4x & Same-Area Unimodular Shear Tournament Channels (5)
     "pair_super_zncc_2x_excess",
     "pair_super_pseudo_equal_z_expand",
     "pair_super_peierls_d1_d7_expand",
@@ -653,7 +653,7 @@ def extract_v5_formula_stoich_partition_features(composition: str) -> Dict[str, 
 
     vec = np.array(
         [
-            # [0.15]
+            # [0:16]
             (d_m_chalc / 2.5 - 1.0) if d_m_chalc > 0 else 0.0,
             (d_m_hal / 2.5 - 1.0) if d_m_hal > 0 else 0.0,
             (d_m_pnic / 2.5 - 1.0) if d_m_pnic > 0 else 0.0,
@@ -670,7 +670,7 @@ def extract_v5_formula_stoich_partition_features(composition: str) -> Dict[str, 
             r_an_mean - 1.10,
             r_cov_max - r_cov_min,
             (ion_area_layer - cov_area_heavy_layer) / max(cov_area_heavy_layer, 1.0),
-            # [16.35]
+            # [16:36]
             frac_g1_2 * 2.0,
             frac_g3_4 * 2.0,
             frac_g5 * 2.0,
@@ -691,7 +691,7 @@ def extract_v5_formula_stoich_partition_features(composition: str) -> Dict[str, 
             d1_gate,
             d7_gate,
             zintl_deficit,
-            # [36.49]
+            # [36:50]
             (float(z_min) ** 1.7) / max(z17_max, 1e-9),
             sp_z17_2_1,
             z17_heavy_frac,
@@ -706,7 +706,7 @@ def extract_v5_formula_stoich_partition_features(composition: str) -> Dict[str, 
             float(n_vis_atoms_z1) / 6.0,
             ch_hal_dchi / 1.5,
             en_std,
-            # [50.63]
+            # [50:64]
             float(n_red) / 12.0,
             z1_leg,
             z2_leg,
@@ -1768,7 +1768,7 @@ def extract_v5_candidate_convention_features(
         is_sq = is_90 * eq_side
         flat_rocksalt_ab = 0.0
         if cs["is_stoich_11"] > 0.5 and is_sq > 0.3:
-            # Check if this square has a half-area square subcell with clean edge_mid <= 0.046 (rocksalt expansion)
+            # Check if this square has a half-area square subcell with low edge_mid <= 0.046 (rocksalt expansion)
             # or if this square itself has edge_mid <= 0.046 and a 2x square supercell exists.
             edge_clean = float(math.tanh((0.047 - t_obs["edge_mid"]) / 0.012))
             flat_rocksalt_ab = float(np.clip(-edge_clean * is_sq, -2.5, 2.5))
@@ -1888,7 +1888,7 @@ def extract_v5_candidate_convention_features(
         )
         cand_mat[i] = _sanitize_bounded(row_72)
 
-        # Canonical 16-dim compact auxiliary vector matching V5_HYP_AUX_DIM in v5_cell_net.py
+        # Canonical 16-dim compact auxiliary vector matching V5_HYP_AUX_DIM in models/orbit_ranker.py
         aux_16 = np.array(
             [
                 z_mean,
@@ -1993,7 +1993,7 @@ def extract_v5_pairwise_tournament_features(
         v = c_mat[:, col]
         return w_j_big * v[:, None] + w_i_big * v[None, :]
 
-    # [0.7] Direct physics & legal packing diffs
+    # [0:8] Direct physics & legal packing diffs
     out[:, :, 0] = _diff(36, 4.0)    # vp_xpred_r2_i - j
     out[:, :, 1] = _diff(38, 4.0)    # vp_cal_r2_i - j
     out[:, :, 2] = -_diff(37, 2.5)   # vp_fwd_rmse_j - i
@@ -2003,7 +2003,7 @@ def extract_v5_pairwise_tournament_features(
     out[:, :, 6] = -_diff(61, 1.5)   # best_legal_vol3d_err_j - i
     out[:, :, 7] = _diff(54, 2.0)    # steric_floor_margin_i - j
 
-    # [8.17] Gated (a, b) <-> (b, a) swap tournament channels
+    # [8:18] Gated (a, b) <-> (b, a) swap tournament channels
     surf_br = c_mat[:, 12]  # constant per crystal
     surf_sym = 0.5 * (surf_br[:, None] + surf_br[None, :])
     pent_abs_pair = np.maximum(np.abs(c_mat[:, 16])[:, None], np.abs(c_mat[:, 16])[None, :])
@@ -2028,7 +2028,7 @@ def extract_v5_pairwise_tournament_features(
     out[:, :, 16] = g_swap * (one_90 * s_swap_ij * stoich_swap_pref * 2.5 + (1.0 - one_90) * obl_niggli_sym * (-s_swap_ij) * 3.2)
     out[:, :, 17] = g_swap * _diff(16, 2.5)
 
-    # [18.26] Gated 2x centered-rect / sqrt(2) square vs 0.5x primitive subcell channels
+    # [18:27] Gated 2x centered-rect / sqrt(2) square vs 0.5x primitive subcell channels
     cc_big = _large_sym(31)
     zhalf_big = _large_sym(47)
     odd_hk_big = _large_sym(32)
@@ -2063,7 +2063,7 @@ def extract_v5_pairwise_tournament_features(
     # [1,2,2] centered-rect -> prim-rhomb (-1) vs [1,3] TM-X3 centered-rect -> Pmmn rect (+1)
     out[:, :, 26] = a_2x_ij * (float(cs["is_tm_mx3_13"]) - float(cs["is_stoich_122"])) * 2.5
 
-    # [27.31] Supercell 2x/4x & det-1 unimodular shear channels
+    # [27:32] Supercell 2x/4x & det-1 unimodular shear channels
     sup2x_exc_sm = _small_sym(48)
     out[:, :, 27] = a_sup_ij * sup2x_exc_sm * 1.5
     out[:, :, 28] = a_sup_ij * float(cs["pseudo_eq_z"]) * 2.5

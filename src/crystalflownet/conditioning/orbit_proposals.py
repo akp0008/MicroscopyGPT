@@ -37,7 +37,7 @@ from src.crystalflownet.geometry.periodicity import ContinuousTranslationScorer,
 from src.crystalflownet.geometry.pixel_scale import PixelScaleConfig
 from src.crystalflownet.conditioning.unit_cell_features import GLOBAL_REGIME_FEATURE_NAMES, HYPOTHESIS_GEOM_FEATURE_NAMES, HYPOTHESIS_PHYSICS_FEATURE_NAMES, PHI_CELL_5_CHANNELS, PLANE_GROUP_RESIDUAL_NAMES, SPATIAL_SPECTRAL_CHANNELS, UNIVERSAL_2D_COV_PACKING, assemble_hypothesis_feature_matrices, compute_atom_visibility_snr, compute_covalent_formula_scales, compute_hypotheses_v3_and_planegroup, extract_global_regime_descriptors, extract_spatial_spectral_tensor, extract_unit_cell_field, parse_reduced_formula_counts
 
-PX_SCALE_A: float = 0.05  # Exact 0.05 A/px on 256x256 STEM FOV (12.80 A)
+PX_SCALE_A: float = 0.05  # Exact 0.05 Å/px on 256x256 STEM FOV (12.80 Å)
 SQRT2: float = math.sqrt(2.0)
 INV_SQRT2: float = 1.0 / SQRT2
 SQRT3: float = math.sqrt(3.0)
@@ -78,7 +78,7 @@ EDGE_STRIPE_FEATURE_NAMES: Tuple[str, ...] = (
     "stripe_cross_width_A",
 )
 
-# Shannon 6-coord effective ionic radii (A) for s-block cations (textbook physical constants)
+# Shannon 6-coord effective ionic radii (Å) for s-block cations (textbook physical constants)
 _SBLOCK_SHANNON_RADII_A: Dict[int, float] = {
     3: 0.76,
     4: 0.45,
@@ -180,7 +180,7 @@ def _basis_metrics_from_rc_px(va_rc: np.ndarray, vb_rc: np.ndarray) -> Tuple[flo
 
 
 # -----------------------------------------------------------------------------
-# Stage A: Fixed-Box C2-Smooth Subpixel B-Spline ZNCC Metrology + DTFT Comb
+# 1. Fixed-Box C2-Smooth Subpixel B-Spline ZNCC Metrology and DTFT Comb
 # -----------------------------------------------------------------------------
 
 
@@ -716,7 +716,7 @@ def measure_primary_and_secondary_bases(
     img_uint8: Union[np.ndarray, Image.Image],
     scorer: Optional[ContinuousTranslationScorer] = None,
 ) -> Dict[str, Any]:
-    """Measure `< 0.001 A` primary primitive, surface row/col, hexagonal, and DTFT bases."""
+    """Measure subpixel primary primitive, surface row/column, hexagonal, and DTFT 2D lattice bases."""
     t0 = time.perf_counter()
     arr = _prepare_image_float(np.asarray(img_uint8))
     if arr.shape != (256, 256):
@@ -956,7 +956,7 @@ def measure_primary_and_secondary_bases(
                 if nov_2c >= 1500 and sb_nr > max(0.032, 1.32 * q_rmse) and nr_2c < 0.72 * sb_nr and z_2c > 0.55:
                     sb_px, _, _ = polish_1d_axis_c2(sc, 2.0 * sb_px, is_row_axis=False, max_mult=3)
 
-    # Joint 3-axis 120 deg hexagonal fit + fcc-stacked sqrt(3) superlattice check (e.g. Ta4C3 1.80 -> 3.12 A)
+    # Joint 3-axis 120 deg hexagonal fit + fcc-stacked sqrt(3) superlattice check (e.g. Ta4C3 1.80 -> 3.12 Å)
     is_hex_120 = False
     hex_joint_a: Optional[float] = None
     hex_super_sqrt3_a: Optional[float] = None
@@ -1097,7 +1097,7 @@ def measure_primary_and_secondary_bases(
 
 
 # -----------------------------------------------------------------------------
-# Stage B: Complete Basis-Transformation Orbit Generator + Clean Clustering
+# 2. Basis-Transformation Orbit Generator and Metric Equivalence Clustering
 # -----------------------------------------------------------------------------
 
 
@@ -1131,7 +1131,7 @@ def classify_algebraic_orbit_tag(
 
     # |det| ~ 0.5 -> half_diag or sub_half
     if abs(det - 0.5) < 0.16:
-        # Pure single-axis halving has one row ~ [+-0.5, 0] or [0, +-0.5] and the other ~ [0, +-1] or [+-1, 0]
+        # Single-axis halving has one row ~ [+-0.5, 0] or [0, +-0.5] and the other ~ [0, +-1] or [+-1, 0]
         absM = np.abs(M)
         has_zero_off = (min(absM[0, 0], absM[0, 1]) < 0.12) and (min(absM[1, 0], absM[1, 1]) < 0.12)
         if has_zero_off or hint_tag == "sub_half":
@@ -1160,7 +1160,7 @@ def classify_algebraic_orbit_tag(
         if np.max(np.abs(M - Mr)) < 0.24:
             r0_norm1 = abs(int(Mr[0, 0])) + abs(int(Mr[0, 1]))
             r1_norm1 = abs(int(Mr[1, 0])) + abs(int(Mr[1, 1]))
-            # Pure axis doubling: one row has L1=2 with a zero entry, other row has L1=1
+            # Single-axis doubling: one row has L1=2 with a zero entry, other row has L1=1
             if (abs(int(Mr[0, 0])) == 2 and int(Mr[0, 1]) == 0 and r1_norm1 == 1) or (
                 int(Mr[0, 0]) == 0 and abs(int(Mr[0, 1])) == 2 and r1_norm1 == 1
             ):
@@ -1439,7 +1439,7 @@ def propose_v5_orbit_hypotheses(
     raw_items: List[Dict[str, Any]] = []
 
     def _polish_super_vec_if_needed(vec_rc: np.ndarray, is_doubled: bool) -> np.ndarray:
-        """Directly C2-polish doubled vectors `2*u` when `u` was a short pseudo-sublattice (< 2.5 A)."""
+        """Directly C2-polish doubled vectors `2*u` when `u` was a short pseudo-sublattice (< 2.5 Å)."""
         if not is_doubled:
             return vec_rc
         L_px = float(math.hypot(vec_rc[0], vec_rc[1]))
@@ -1644,7 +1644,7 @@ def propose_v5_orbit_hypotheses(
             sub_s3_2 = (-u_obt + v_obt) / 3.0
             _emit(sub_s3_1, sub_s3_2, "hex_sqrt3", "hex_inv_sqrt3_sub", prio=base_prio + 8, sym_locked=is_sym_base)
 
-    # A. Expand from high-precision symmetry-locked hexagonal basis when detected
+    # 1. Expand from high-precision symmetry-locked hexagonal basis when detected
     if bool(met["is_hexagonal_120"]) and np.isfinite(met["hex_joint_a"]):
         ha_px = float(met["hex_joint_a"]) / PX_SCALE_A
         h1 = np.array([ha_px, 0.0], dtype=np.float64)
@@ -1658,14 +1658,14 @@ def propose_v5_orbit_hypotheses(
             vc_o = np.array([0.0, l_col_px], dtype=np.float64)
             _expand_complete_orbit_from_basis(vr_o, vc_o, base_prio=3, is_sym_base=True)
 
-    # fcc-stacked MXene / 1T sqrt(3) superlattice joint hexagonal fit (e.g. Ta4C3 1.80 -> 3.12 A)
+    # fcc-stacked MXene / 1T sqrt(3) superlattice joint hexagonal fit (e.g. Ta4C3 1.80 -> 3.12 Å)
     if np.isfinite(met.get("hex_super_sqrt3_a", np.nan)):
         hs3_px = float(met["hex_super_sqrt3_a"]) / PX_SCALE_A
         hs1 = np.array([hs3_px, 0.0], dtype=np.float64)
         hs2 = np.array([-0.5 * hs3_px, 0.5 * SQRT3 * hs3_px], dtype=np.float64)
         _expand_complete_orbit_from_basis(hs1, hs2, base_prio=1, is_sym_base=True)
 
-    # B. Expand from rendered surface basis `(s1, s2)` (plus orthogonalized projection reduction if oblique)
+    # 2. Expand from rendered surface basis `(s1, s2)` (plus orthogonalized projection reduction if oblique)
     _expand_complete_orbit_from_basis(
         s1, s2, base_prio=1, is_sym_base=bool(abs(float(met.get("s_gamma_deg", 0.0)) - 90.0) < 0.5)
     )
@@ -1686,7 +1686,7 @@ def propose_v5_orbit_hypotheses(
                         r2_cl = np.array([0.0, pc_opt if zc_opt >= 0.45 else abs(float(tx))], dtype=np.float64)
                         _expand_complete_orbit_from_basis(r1_cl, r2_cl, base_prio=2, is_sym_base=True)
 
-    # C. Expand from primary unrounded 2D primitive basis `(u0, v0)`
+    # 3. Expand from primary unrounded 2D primitive basis `(u0, v0)`
     _expand_complete_orbit_from_basis(u0, v0, base_prio=2, is_sym_base=False)
 
     # Iso-Z 1T hexagonal restoration when centered-rectangular `max(a,b)/min(a,b) ~ sqrt(3)`
@@ -1702,7 +1702,7 @@ def propose_v5_orbit_hypotheses(
             hi2 = np.array([-0.5 * iso_px, 0.5 * SQRT3 * iso_px], dtype=np.float64)
             _expand_complete_orbit_from_basis(hi1, hi2, base_prio=2, is_sym_base=True)
 
-    # D. Expand from secondary / DTFT bases
+    # 4. Expand from secondary / DTFT bases
     for idx_sec, (sec_name, su1_t, su2_t) in enumerate(met.get("secondary_bases_rc_px", ())):
         su1 = np.asarray(su1_t, dtype=np.float64).reshape(2)
         su2 = np.asarray(su2_t, dtype=np.float64).reshape(2)
@@ -1710,12 +1710,12 @@ def propose_v5_orbit_hypotheses(
             su1, su2, base_prio=3 + idx_sec, is_sym_base=("rect" in sec_name)
         )
 
-    # E. Symmetry-protecting metric equivalence clustering into `<= max_clusters` clusters
+    # 5. Symmetry-protecting metric equivalence clustering into `<= max_clusters` clusters
     # Sort so multi-axis symmetry-locked bases seed clusters first, preventing noisy 2-vector overwrite
     raw_items.sort(key=lambda h: (0 if h["is_symmetry_locked"] else 1, h["prior_priority"], -round(h["ncc_mean"], 5)))
 
     clusters: List[Dict[str, Any]] = []
-    tol_ab = 0.0095  # < 0.01 A grid resolution: separates distortions >= 0.01 A while merging duplicates
+    tol_ab = 0.0095  # < 0.01 Å grid resolution: separates distortions >= 0.01 Å while merging duplicates
     tol_g = 0.95
 
     for item in raw_items:

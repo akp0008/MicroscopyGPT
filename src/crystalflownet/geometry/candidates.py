@@ -1,14 +1,15 @@
-"""Multi-basis 2D crystallographic lattice-a candidate generator (Direction C).
+"""Multi-basis 2D crystallographic lattice-``a`` candidate generator.
 
-Preserves exact 2D image vectors and orientations (vx, vy, angle relative to X and Y axes)
-to generate physically tagged candidate values for target lattice parameter `a`, covering:
-  - Primitive reduced lengths (|u1|, |u2|) ordered by length AND by X / Y axis alignment
-  - Non-orthogonal & unimodular lattice combinations |m*u1 + n*u2|
+Preserves 2D image vectors and orientations (``vx, vy``, angle relative to ``X`` and ``Y`` axes)
+to generate physically tagged candidate values for target lattice parameter ``a`` (in Angstroms),
+covering:
+  - Primitive reduced lengths ``(|u1|, |u2|)`` ordered by length and by ``X`` / ``Y`` axis alignment
+  - Non-orthogonal and unimodular lattice combinations ``|m*u1 + n*u2|``
   - Centered-rectangular <-> primitive rhombic / hexagonal conversions
-    (|u|*sqrt(3), |u|/sqrt(3), 2*|u|/sqrt(3), 0.5*sqrt(ux^2+uy^2), 2*|ux|, 2*|uy|)
-  - Superlattice / weak-Z sublattice & z-projection horizontal-glide multipliers
-    (2*|u|, 0.5*|u|, sqrt(2)*|u|, |u|/sqrt(2), 3*|u|, |u|/3)
-  - Strict horizontal (X) and vertical (Y) axis-periodic translations
+    (``|u|*sqrt(3)``, ``|u|/sqrt(3)``, ``2*|u|/sqrt(3)``, ``0.5*sqrt(ux^2+uy^2)``, ``2*|ux|``, ``2*|uy|``)
+  - Superlattice / weak-Z sublattice and z-projection glide multipliers
+    (``2*|u|``, ``0.5*|u|``, ``sqrt(2)*|u|``, ``|u|/sqrt(2)``, ``3*|u|``, ``|u|/3``)
+  - Axis-aligned horizontal (``X``) and vertical (``Y``) periodic translations
 """
 from __future__ import annotations
 
@@ -219,7 +220,7 @@ def generate_lattice_a_candidates(
             if ref_len > 1e-12:
                 scaled_vec = (val / ref_len) * _canonicalize_vec(ref_vec_ang)
                 # Score in image if mult is an integer lattice vector; for irrational/fractional rotations
-                # (like sqrt(3) R30 or sqrt(2) R45), pure scaling along the unrotated axis is NOT the 2D vector,
+                # (like sqrt(3) R30 or sqrt(2) R45), collinear scaling along the unrotated axis is not the 2D vector,
                 # so keep ref orientation metadata without false collinear translation penalty.
                 is_collinear_int = abs(mult - round(mult)) < 1e-6 and round(mult) >= 1
                 _add_vec_proposal(scaled_vec, tag=tag, mn=mn, mult=mult, score_in_image=is_collinear_int)
@@ -268,9 +269,9 @@ def generate_lattice_a_candidates(
             _add_vec_proposal(u1_ang, "prim_y_aligned", mn=(1, 0), mult=1.0)
 
     # -------------------------------------------------------------------------
-    # 2. Strict horizontal/vertical physical-axis periodic translations
+    # 2. Axis-aligned horizontal/vertical periodic translations
     #    Note: axis_row_period_px is pixel vector (0, dy_row); axis_col_period_px is (dx_col, 0).
-    #    When scale.transpose_xy=True (AtomGPT STEMConv), image rows = simulation X (`a1` of Surface).
+    #    When scale.transpose_xy=True (STEMConv), image rows = simulation X (`a1` of Surface).
     # -------------------------------------------------------------------------
     direct_phys_vecs: List[np.ndarray] = []
     if periodicity.axis_row_period_px is not None:
@@ -287,7 +288,7 @@ def generate_lattice_a_candidates(
     if not basis.is_1d_only:
         best_lat_x: Optional[Tuple[float, np.ndarray, Tuple[int, int]]] = None
         best_lat_y: Optional[Tuple[float, np.ndarray, Tuple[int, int]]] = None
-        sin_tol = math.sin(math.radians(3.8))  # within 3.8 degrees of strict X or Y axis
+        sin_tol = math.sin(math.radians(3.8))  # within 3.8 degrees of X or Y axis
 
         for m in range(-4, 5):
             for n in range(-4, 5):
@@ -299,11 +300,11 @@ def generate_lattice_a_candidates(
                 L, _, cx, cy, _ = _vec_geometry(v)
                 if L < min_a_angstrom or L > max_a_angstrom:
                     continue
-                # Strict X-aligned lattice translation (|vy|/L <= sin(3.8 deg))
+                # X-aligned lattice translation (|vy|/L <= sin(3.8 deg))
                 if cy <= sin_tol:
                     if best_lat_x is None or L < best_lat_x[0]:
                         best_lat_x = (L, v, (m, n))
-                # Strict Y-aligned lattice translation (|vx|/L <= sin(3.8 deg))
+                # Y-aligned lattice translation (|vx|/L <= sin(3.8 deg))
                 if cx <= sin_tol:
                     if best_lat_y is None or L < best_lat_y[0]:
                         best_lat_y = (L, v, (m, n))
@@ -382,7 +383,7 @@ def generate_lattice_a_candidates(
         _add_vec_proposal(3.0 * bv, "superlattice_3x", mn=(3 * mn[0], 3 * mn[1]), mult=3.0)
         _add_scalar_proposal(b_len / 3.0, "sublattice_third", ref_vec_ang=bv, mn=mn, mult=1.0 / 3.0)
 
-    # Also 2x and sqrt(2)/inv_sqrt(3) of strict direct axis periods
+    # Also 2x and sqrt(2)/inv_sqrt(3) of direct axis-aligned periods
     for dv in direct_phys_vecs:
         d_len = float(np.hypot(dv[0], dv[1]))
         _add_vec_proposal(2.0 * dv, "superlattice_2x", mn=(0, 0), mult=2.0)

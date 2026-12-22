@@ -1,9 +1,8 @@
 """High-precision 2D periodicity estimation & lattice basis extraction.
 
 Implements three complementary geometric engines:
-1. ``brezelstem_autocorr_lattice``: faithful, zero-skimage reproduction of
-   BrezelSTEM's ``features.py`` overlap-normalized autocorrelation extractor
-   (for exact diagnostic comparison on dev-train).
+1. ``brezelstem_autocorr_lattice``: NumPy/SciPy implementation of overlap-normalized
+   2D autocorrelation lattice extraction with 1D parabolic peak refinement.
 2. ``enhanced_autocorr_bases``: extended overlap-normalized 2D autocorrelation
    down to low overlap (supporting large cells up to ~11 A), 2D 6-parameter
    quadratic subpixel peak refinement, multi-hypothesis basis extraction, and
@@ -151,7 +150,7 @@ def _refine_quadratic_2d(z: np.ndarray, y: int, x: int) -> Tuple[float, float]:
 
 
 # ---------------------------------------------------------------------------
-# 1. Exact Clean BrezelSTEM Reproduction
+# 1. Overlap-Normalized 2D Autocorrelation Lattice Extractor
 # ---------------------------------------------------------------------------
 
 def brezelstem_autocorr_lattice(
@@ -160,7 +159,7 @@ def brezelstem_autocorr_lattice(
     abs_thr: float = 0.70,
     rel_thr: float = 0.99,
 ) -> Dict[str, Optional[float]]:
-    """Faithful reproduction of BrezelSTEM's features.py autocorr_lattice."""
+    """Extract 2D lattice parameters ``(a_px, b_px, gamma)`` via overlap-normalized autocorrelation."""
     a = normalize_image_float(img)
     h, w = a.shape
     z, _ = compute_overlap_ncc(a, min_overlap=min_overlap)
@@ -406,7 +405,7 @@ def _varpro_fit_on_rect(
     fy = freqs[:, 0]
     fx = freqs[:, 1]
 
-    # Exact Dirichlet Gram matrices (purely real, block-diagonal)
+    # Exact Dirichlet Gram matrices (real-valued, block-diagonal)
     dy_diff = fy[:, None] - fy[None, :]
     dx_diff = fx[:, None] - fx[None, :]
     dy_sum = fy[:, None] + fy[None, :]
@@ -488,11 +487,11 @@ def varpro_cross_prediction_score(
     max_harmonics: int = 36,
     inset: int = 16,
 ) -> Dict[str, float]:
-    """Evaluate exact Dirichlet-VarPro fit AND withheld-half cross-prediction MSE.
+    """Evaluate Dirichlet-VarPro fit and withheld-half cross-prediction MSE.
 
-    Fits Fourier coefficients on the left half -> predicts right half, and fits
-    on top half -> predicts bottom half. Wrong-multiplicity or over-flexible
-    non-periodic bases have a sharp jump in cross-prediction MSE!
+    Fits Fourier coefficients on the left half to predict the right half, and on the
+    top half to predict the bottom half, detecting wrong-multiplicity or non-periodic bases
+    via elevated cross-prediction MSE.
     """
     h, w = img_norm.shape
     patch = img_norm[inset : h - inset, inset : w - inset] if inset > 0 else img_norm
@@ -851,7 +850,7 @@ def extract_axis_aligned_ncc_peaks(
     min_dist_px: int = 12,
     abs_thr: float = 0.45,
 ) -> List[Dict[str, float]]:
-    """Extract strong strictly-vertical (axis=0, dx~0) or horizontal (axis=1, dy~0) NCC peaks."""
+    """Extract vertical (``axis=0``, ``|dx| <= band_px``) or horizontal (``axis=1``, ``|dy| <= band_px``) NCC peaks."""
     h = z.shape[0] // 2
     w = z.shape[1] // 2
     results: List[Dict[str, float]] = []
@@ -912,7 +911,7 @@ def extract_refined_bases(
     - Fast 2x zero-padded Hann-windowed 2D FFT fallback/complement
     - Exact analytical-gradient Dirichlet-VarPro for normal cells (<= 145 px)
       and direct subpixel translation-NRMSE refinement for large cells (> 145 px)
-    - Strict vertical (dx~0) and horizontal (dy~0) axis-periodic peaks
+    - Axis-aligned vertical (``dx ~= 0``) and horizontal (``dy ~= 0``) periodic peaks
     """
     a = normalize_image_float(img)
     h, w = a.shape
@@ -986,7 +985,7 @@ def extract_refined_bases(
                     raw_bases.append((u_r, v_r, "ncc_top"))
                     break
 
-        # Also add strictly orthogonal (vert, horiz) pair if both are strong.
+        # Also add orthogonal (vertical, horizontal) pair if both are strong.
         if vert_peaks and horiz_peaks:
             uv, vh = vert_peaks[0]["vec"], horiz_peaks[0]["vec"]
             u_r, v_r = lagrange_gauss_reduce(uv, vh)

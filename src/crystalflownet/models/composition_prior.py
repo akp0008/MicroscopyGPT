@@ -170,10 +170,10 @@ class V5BlankEdgeNet(nn.Module):
         sc = scale_A.clamp(min=1.8, max=6.0).unsqueeze(-1)
         ab_comp = (sc * torch.exp(log_ab_comp)).clamp(min=1.6, max=16.5)
 
-        # Anchor to measured 1D L_parallel on edge-on stripe images when L_parallel > 1.2 A
+        # Anchor to measured 1D L_parallel on edge-on stripe images when L_parallel > 1.2 Å
         has_lpar = (l_par_A > 1.2).unsqueeze(-1)
         lpar_safe = l_par_A.clamp(min=1.2, max=12.8).unsqueeze(-1)
-        log_mult_edge = self.edge_mult_head(h).clamp(-0.75, 1.05)  # covers [0.47x . 2.86x] of L_parallel
+        log_mult_edge = self.edge_mult_head(h).clamp(-0.75, 1.05)  # covers [0.47x, 2.86x] of L_parallel
         ab_edge = (lpar_safe * torch.exp(log_mult_edge)).clamp(min=1.6, max=16.5)
 
         ab = torch.where(has_lpar, 0.55 * ab_edge + 0.45 * ab_comp, ab_comp)
@@ -316,7 +316,7 @@ class TorchV5BlankEdgeTrainer:
 
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda=_lr_lam)
         z_w = torch.tensor([1.0, 1.0, 3.0], device=dev)
-        # Pre-cache live parameter/buffer tensor pairs for zero-overhead fused GPU EMA
+        # Pre-cache live parameter/buffer tensor pairs for fused GPU EMA updates
         ema_pairs_f: List[Tuple[torch.Tensor, torch.Tensor]] = []
         ema_pairs_nf: List[Tuple[torch.Tensor, torch.Tensor]] = []
         for k, v in self.net.named_parameters():

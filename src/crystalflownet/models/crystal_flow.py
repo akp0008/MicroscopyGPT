@@ -1032,7 +1032,7 @@ def _pack_dataset_arrays(
 
 
 class TorchNeuralCrystalFlowTrainer:
-    """Two-stage GPU trainer and multi-mode ODE sampler for ``NeuralMultiModeCrystalFlowModel``."""
+    """Two-step GPU trainer (mode initializer followed by flow transformer) and multi-mode ODE sampler for ``NeuralMultiModeCrystalFlowModel``."""
 
     def __init__(
         self,
@@ -1137,7 +1137,7 @@ class TorchNeuralCrystalFlowTrainer:
             thick_gt_g = torch.clamp(dz_max_gt - dz_min_gt, min=0.0)
 
         # =====================================================================
-        # STAGE A: Train NeuralPolymorphModeInitializer (K=6 modes, WTA + Diversity)
+        # 1. Train NeuralPolymorphModeInitializer (K=6 modes, annealed WTA + diversity)
         # =====================================================================
         opt_init = torch.optim.AdamW(self.model.mode_init.parameters(), lr=lr_init, weight_decay=weight_decay)
         steps_init = max(n_init_epochs * ((n_data + batch_size - 1) // batch_size), 1)
@@ -1199,7 +1199,7 @@ class TorchNeuralCrystalFlowTrainer:
                 am_k = mask_g[idx].unsqueeze(1).expand(B, K, N).float()
                 n_act_k = am_k.sum(dim=-1).clamp(min=1.0)  # (B, K)
 
-                # Exact minimum-image 2D error (A) + 1.15 * |dz error| (A)
+                # Exact minimum-image 2D error (Å) + 1.15 * |dz error| (Å)
                 d2d_err = self._periodic_min_d2d_torch(m_uv, uv1_m_t, cm_k)
                 dz_err = torch.abs((m_z - z1_m_t) * c.z_scale_A)
                 mode_err = ((d2d_err + 1.15 * dz_err) * am_k).sum(dim=-1) / n_act_k  # (B, K)
@@ -1230,7 +1230,7 @@ class TorchNeuralCrystalFlowTrainer:
                 # Annealed Winner-Takes-All loss
                 loss_wta = (wta_alpha * best_cost + (1.0 - wta_alpha) * total_mode_cost.mean(dim=-1)).mean()
 
-                # Mode-diversity margin: encourage distinct modes k .= k' to differ by >= 0.35 Å
+                # Mode-diversity margin: encourage distinct modes k ≠ k' to differ by >= 0.35 Å
                 # in 3D coordinate space so K=6 covers distinct polymorphs.
                 dz_diff = torch.abs((m_z.unsqueeze(2) - m_z.unsqueeze(1)) * c.z_scale_A)  # (B, K, K, N)
                 duv_diff = torus_wrap_torch(m_uv.unsqueeze(2) - m_uv.unsqueeze(1))
@@ -1313,7 +1313,7 @@ class TorchNeuralCrystalFlowTrainer:
                 self.ema_state[k].copy_(v.detach())
 
         # =====================================================================
-        # STAGE B: Train NeuralCrystalFlowTransformer (~2.2M params, 70% neural mode + 20% col + 10% explore)
+        # 2. Train NeuralCrystalFlowTransformer (~2.2M params, 70% neural mode + 20% column + 10% exploration)
         # =====================================================================
         opt_flow = torch.optim.AdamW(self.model.flow.parameters(), lr=lr_flow, weight_decay=weight_decay)
         steps_flow = max(n_flow_epochs * ((n_data + batch_size - 1) // batch_size), 1)
@@ -1407,7 +1407,7 @@ class TorchNeuralCrystalFlowTrainer:
                 z1_t = z1_g[idx]
                 am_t = mask_g[idx]
 
-                # Stratified-ish beta/uniform t sampling emphasizing t -> 1 precision
+                # Mixture of Uniform(0, 1) (75%) and Uniform(0.5, 1.0) (25%) emphasizing t -> 1 precision
                 t = torch.rand((B,), device=dev)
                 if rng.random() < 0.25:
                     t = 0.5 + 0.5 * t
@@ -1682,7 +1682,7 @@ class TorchNeuralCrystalFlowTrainer:
         use_ema: bool = True,
         fold_tag: str = "f0",
     ) -> List[List[Dict[str, Any]]]:
-        """Fast multi-fold sampler running Heun ODE on the top `n_top_modes` neural modes + optional analytical draws."""
+        """Multi-fold sampler running Heun ODE on the top `n_top_modes` neural modes + optional analytical draws."""
         c = self.cfg
         K = int(c.n_modes)
         K_sel = min(max(int(n_top_modes), 1), K)

@@ -13,7 +13,7 @@ Components:
      detecting axis swaps (``a <-> b``), honeycomb ``C2`` chirality inversions, and
      canonical ``Surface([0, 0, 1])`` alignment.
   4. Species-preserving 3D in-cell translational redundancy and sublattice collapse
-     analyzer separating pure 3D supercell collapse ``(t, +dz)`` from 3D buckled glide
+     analyzer separating translational 3D supercell collapse ``(t, +dz)`` from 3D buckled glide
      symmetry ``(t, -dz)`` and light-anion superlattice symmetry breaking.
   5. 3D Pauling bond-valence, Schomaker-Stevenson coordination, and steric feasibility
      diagnostics identifying under-multiplicity (dangling ions / unexplained STEM peaks)
@@ -53,7 +53,7 @@ _INV_SQRT2PI: float = 1.0 / math.sqrt(2.0 * math.pi)
 _DEFAULT_NOISE_VAR: float = 0.02
 _DEFAULT_BLUR_SIGMA: float = 1.0
 # Exact analytical dark background floor E[clip(N(0, 0.02), 0, 1)] = sqrt(0.02 / (2*pi))
-ANALYTICAL_DARK_FLOOR: float = math.sqrt(_DEFAULT_NOISE_VAR) * _INV_SQRT2PI  # 0.056418958..
+ANALYTICAL_DARK_FLOOR: float = math.sqrt(_DEFAULT_NOISE_VAR) * _INV_SQRT2PI  # approx 0.056419
 # Effective squared L2 norm of 2D Gaussian blur kernel with sigma=1.0 px
 _BLUR_VAR_FACTOR: float = 1.0 / (4.0 * math.pi * (_DEFAULT_BLUR_SIGMA ** 2))
 
@@ -272,7 +272,7 @@ class V5JointFitterConfig:
     cocol_snap_min_dz_A: float = 1.05
     # Visibility-weighted coordinate refinement hyperparameters
     vis_mobility_power: float = 1.0          # mobility weight = vis_i^p, where vis_i = (Z_i / Z_max)^1.7
-    vis_min_floor: float = 0.0               # hard freeze below vis_cut when 0.0
+    vis_min_floor: float = 0.0               # zero mobility below vis_cut when 0.0
     vis_cut_thresh: float = 0.06             # zero STEM gradient below this (Z/Z_max)^1.7
     w_prior_uv_heavy: float = 0.06           # gentle anchor for bright columns
     w_prior_uv_light: float = 3.50           # strong anchor for dim/invisible anions
@@ -286,7 +286,7 @@ class V5JointFitterConfig:
     coord_fit_steps: int = 24
     coord_fit_lr: float = 0.025
     w_chem_in_coord: float = 0.25
-    # Optional micro-lattice snapping gate for final Stage-3 output
+    # Optional micro-lattice snapping gate for final refined crystal output
     snap_lattice_grid_A: float = 0.01
     micro_lat_min_hnll_gain: float = 0.06
     micro_lat_min_zncc_gain: float = 0.008
@@ -918,7 +918,7 @@ def compute_in_cell_3d_symmetry_diagnostics(
     uv: np.ndarray,
     dz_A: np.ndarray,
 ) -> Dict[str, float]:
-    """Quantify 3D pure translational collapse vs genuine 3D buckled glide & anion superlattice."""
+    """Quantify 3D translational subcell collapse ``(t, +dz)`` versus 3D buckled glide ``(t, -dz)`` and anion superlattice symmetry."""
     n = len(species)
     if n < 2:
         return {
@@ -979,7 +979,7 @@ def compute_in_cell_3d_symmetry_diagnostics(
         L2_A, species, uv_c, dz_c, (1.0 / 3.0, 2.0 / 3.0), z_sign=+1.0, use_z=True
     )
 
-    # Smooth redundant-supercell indicator (1.0 when max atom shift < 0.22 A under a pure half-translation)
+    # Smooth redundant-supercell indicator (1.0 when max atom shift < 0.22 A under a half-cell translation (t, +dz))
     is_red = 1.0 / (1.0 + math.exp(np.clip((max_atom_best_pure - 0.22) / 0.05, -20.0, 20.0)))
 
     return {
@@ -1448,7 +1448,7 @@ def fit_micro_lattice_diff_stem(
 ) -> Dict[str, float]:
     """Differentiable forward-STEM micro-lattice fit optimizing ``(va, vb, shift)`` with fixed ``uv``.
 
-    Measures how well the candidate's ``(a, b, gamma)`` stays phase-locked across the full
+    Measures how well the candidate's ``(a, b, gamma)`` remains phase-consistent across the full
     256x256 STEM field of view, returning continuous ``(a_fit, b_fit, gamma_fit)`` and
     heteroscedastic NLL / ZNCC gains.
     """
@@ -1710,7 +1710,7 @@ def refine_3d_crystal_visibility_weighted(
             obs_in, p0[0, ins : fwd_m.h - ins, ins : fwd_m.w - ins], v0[0, ins : fwd_m.h - ins, ins : fwd_m.w - ins]
         )
 
-    # Compute initial steric/Pauling health to know if Stage-2 dz repair is needed
+    # Compute initial steric and Pauling energy to decide whether out-of-plane dz relaxation is needed
     pv_init = compute_pauling_bond_valence_and_sterics(L2_A, species, uv_aligned, dz_aligned)
 
     uv_best_np = uv_aligned.copy()
@@ -1869,7 +1869,7 @@ def refine_3d_crystal_visibility_weighted(
     thick_f = float(np.max(dz_best) - np.min(dz_best)) if n > 1 else 0.0
     c_out = float(cand_in.c) if (cand_in.c - thick_f >= 11.5) else float(thick_f + 15.0)
 
-    # Strict acceptance check: accept refinement only if it improved STEM NLL or repaired a steric issue
+    # Acceptance check: retain refinement only if STEM NLL decreases or a steric clash is repaired
     repaired_steric = pv_init["steric_min_u_3d"] < 0.72 and compute_pauling_bond_valence_and_sterics(L2_A, species, uv_best_np, dz_best)["steric_min_u_3d"] > pv_init["steric_min_u_3d"] + 0.02
     improved_stem = (m_after["hnll"] < m_before["hnll"] - 0.005) or (m_after["zncc"] > m_before["zncc"] + 0.002)
     accepted = bool(repaired_steric or improved_stem or orient_tag != "id" or micro_lat_applied)
@@ -2597,7 +2597,7 @@ def refine_and_rank_3d_samples_v5(
         cand_ref = res_v5["candidate"]
 
         # Optional Bragg-gated symmetry projection: allow glide (t, -dz) and special-position snapping,
-        # while preventing pure-translation `centered_` projection from collapsing a non-centered cell
+        # while preventing translational `centered_` projection from collapsing a non-centered cell
         # to half its primitive atom count (which breaks pymatgen StructureMatcher primitive_cell=True).
         L2_A_pre = cell_matrix_2d_np(cand_ref.a, cand_ref.b, cand_ref.gamma).astype(np.float64)
         sym_pre = compute_in_cell_3d_symmetry_diagnostics(L2_A_pre, cand_ref.species, cand_ref.uv, cand_ref.delta_z)
@@ -2631,7 +2631,7 @@ def refine_and_rank_3d_samples_v5(
         is_col = str(cand_ref.metadata.get("source", "")).startswith("neural_col")
         prior_pen = -0.35 * float(cand_ref.prior_logp) + (0.45 if is_col else 0.0)
         clash_pen = 30.0 * pv_r["steric_clash_pen"] + (5.0 if pv_r["steric_min_u_3d"] < 0.70 else 0.0)
-        # Penalize degenerate pure-translation subcell collapse on Z>=2 when buckled-glide modes exist
+        # Penalize degenerate translational (t, +dz) subcell collapse on Z>=2 when buckled-glide modes exist
         collapse_pen = 1.25 * float(sym_r["is_redundant_3d_supercell"]) if int(cand_ref.z_mult or 1) >= 2 else 0.0
         final_e = float(res_v5["hnll_after"]) + 0.18 * float(chem_r) + clash_pen + collapse_pen + 1.2 * pv_r["bv_deficit_mean"] + prior_pen
         res_v5["post_rank_energy"] = final_e
@@ -2639,7 +2639,7 @@ def refine_and_rank_3d_samples_v5(
         res_v5["is_redundant_3d_supercell"] = float(sym_r["is_redundant_3d_supercell"])
         refined_pool.append((final_e, orig_idx, res_v5))
 
-    # Step 4: Anchor-trust selection (preserve mode-0 when clean & high ZNCC unless alt beats decisively)
+    # Step 4: Anchor-trust selection (preserve mode-0 when sterically valid with high ZNCC unless alt beats decisively)
     refined_pool.sort(key=lambda t: t[0])
     best_e, best_idx, best_res = refined_pool[0]
     m0_entry = next((t for t in refined_pool if t[1] == 0), None)

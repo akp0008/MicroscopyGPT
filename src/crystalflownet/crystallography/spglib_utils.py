@@ -1,9 +1,11 @@
-"""Pure-NumPy crystallographic 3D symmetry & standardized conventional Bravais cell analyzer.
+"""Pure-NumPy crystallographic 3D symmetry and standardized conventional Bravais cell analyzer.
 
-Provides an spglib-compatible API (`get_symmetry_dataset`, `refine_cell`, `find_primitive`,
-`get_spacegroup`) for 3D slab / layered crystal structures (such as C2DB monolayers with
-out-of-plane vacuum axis c >= 12 A and alpha = beta = 90 deg, as well as general 3D cells),
-enabling 100% sandboxed execution of JARVIS `Spacegroup3D` and `Surface`.
+Provides a pure-NumPy ``spglib``-compatible symmetry and conventional-cell implementation
+(``get_symmetry_dataset``, ``refine_cell``, ``find_primitive``, ``get_spacegroup``) without
+compiled C extensions, supporting 3D slab and layered crystal structures (e.g., C2DB
+monolayers with vacuum axis ``c >= 12 A`` and ``alpha = beta = 90 deg``) as well as general
+3D cells under the row-vector convention ``r_cart = f @ L`` (lengths in Angstroms, angles
+in degrees).
 """
 
 import math
@@ -109,9 +111,9 @@ def find_primitive(
             perm = [2, 0, 1]
         lattice = lattice[perm]
         f_coords = f_coords[:, perm]
-                # Permuting [2, 0, 1] places the two in-plane axes in rows (0, 1) and vacuum c in row 2.
+        # Permuting places the two in-plane axes in rows (0, 1) and the vacuum axis c in row 2.
 
-    # 1. Find all pure lattice translations inside `lattice`
+    # 1. Find all translational lattice symmetries inside `lattice`
     counts = Counter(numbers.tolist())
     rarest_z = min(counts, key=lambda k: counts[k])
     idx_rarest = np.where(numbers == rarest_z)[0]
@@ -138,7 +140,7 @@ def find_primitive(
         # Reduce in-plane 2D lattice (since z is vacuum for 2D slabs, check if all |t_z|*c < symprec)
         tz_max = max(min(t[2], 1.0 - t[2]) * np.linalg.norm(lattice[2]) for t in valid_trans)
         if tz_max < symprec:
-            # Pure 2D sub-lattice reduction
+            # In-plane 2D sub-lattice reduction
             base_a = lattice[0].copy()
             base_b = lattice[1].copy()
             base_area = np.linalg.norm(np.cross(base_a, base_b))
@@ -184,9 +186,9 @@ def find_primitive(
     # Ensure 2D Gauss reduction on (prim_lat[0], prim_lat[1]) with right-handed det > 0
     if np.linalg.det(prim_lat) < 0:
         prim_lat[2] = -prim_lat[2]
-    # Project onto 2D plane if c is along z (or rotate into standard xy + z frame temporarily? Keep exact 3D vectors)
+    # Apply 2D Lagrange-Gauss reduction directly to the in-plane vectors (prim_lat[0], prim_lat[1])
     c_unit = prim_lat[2] / np.linalg.norm(prim_lat[2])
-    # Use 2D Gauss reduction directly in 3D when a, b orthogonal to c
+    # Exact 2D reduction in 3D when a and b are orthogonal to c
     u1 = prim_lat[0].copy()
     u2 = prim_lat[1].copy()
     for _ in range(100):
@@ -398,7 +400,7 @@ def analyze_symmetry_and_refine(
         _order_of_2d_rot(W[:2, :2]) == 6 or (_order_of_2d_rot(W[:2, :2]) == 3 and W[2, 2] == -1 and int(np.linalg.det(W)) == -1 and not np.array_equal(W, -np.eye(3)))
         for W in rotations
     )
-        # Hexagonal cells have a 6-fold proper rotation (det=+1, order(W)=6) or -6 rotoinversion (det=-1, order(-W)=6).
+    # Hexagonal cells have a 6-fold proper rotation (det=+1, order(W)=6) or -6 rotoinversion (det=-1, order(-W)=6).
     def _matrix_order(M: np.ndarray) -> int:
         cur = np.eye(3, dtype=np.int64)
         for k in range(1, 13):
@@ -423,11 +425,11 @@ def analyze_symmetry_and_refine(
     # 1. HEXAGONAL / TRIGONAL
     if max_2d_order in (3, 6):
         if has_hex_6:
-            sg_num = 187  # representative hexagonal (168.194)
+            sg_num = 187  # representative hexagonal (168..194)
             sg_sym = "P-6m2"
             csys = "hexagonal"
         else:
-            sg_num = 164  # representative trigonal P (143.165, non-rhombohedral)
+            sg_num = 164  # representative trigonal P (143..165, non-rhombohedral)
             sg_sym = "P-3m1"
             csys = "trigonal"
 
@@ -443,7 +445,7 @@ def analyze_symmetry_and_refine(
                 if _order_of_2d_rot(W[:2, :2]) == 3:
                     W3 = W[:2, :2]
                     break
-                # Rotate m1 = [1, 0] by 120 deg in fractional row coordinates via W3^T.
+        # Rotate m1 = [1, 0] by 120 deg in fractional row coordinates via W3^T.
         m1 = np.array([1, 0], dtype=np.int64)
         m2 = m1 @ W3.T
         v1 = m1 @ prim_lat[:2]
@@ -508,7 +510,7 @@ def analyze_symmetry_and_refine(
 
     # 3. ORTHORHOMBIC vs MONOCLINIC vs TRICLINIC
     # Collect all 2-fold rotations (det=+1, order=2) and mirrors (-R2: det=-1, order of -W is 2)
-    # Every such W satisfies: R2 = (W if det(W)==+1 else -W) has det(R2)==+1, R2 .= I, R2^2 == I.
+    # Every such W satisfies: R2 = (W if det(W) == +1 else -W) has det(R2) == +1, R2 ≠ I, R2^2 == I.
     r2_ops = []
     for W in rotations:
         d = int(round(np.linalg.det(W)))
@@ -525,9 +527,9 @@ def analyze_symmetry_and_refine(
     inplane_r2s = [R2[:2, :2] for R2 in r2_ops if R2[2, 2] == -1]
 
     if len(r2_ops) >= 3 and len(inplane_r2s) >= 2:
-        # ORTHORHOMBIC. (has z-axis R2 plus two perpendicular in-plane R2 axes)
+        # Orthorhombic (z-axis 2-fold plus two perpendicular in-plane 2-fold axes)
         R2_2d = inplane_r2s[0]
-                # In-plane 2-fold axes satisfy R2_2d @ m = +-m.
+        # In-plane 2-fold axes satisfy R2_2d @ m = +-m.
         m_plus = _shortest_eigenvector_2d(R2_2d, +1, prim_lat[:2])
         m_minus = _shortest_eigenvector_2d(R2_2d, -1, prim_lat[:2])
         det_2d = int(m_plus[0] * m_minus[1] - m_plus[1] * m_minus[0])
@@ -579,7 +581,7 @@ def analyze_symmetry_and_refine(
         }
 
     if len(r2_ops) == 1:
-        # MONOCLINIC.
+        # Monoclinic
         if has_z_axis:
             # Subcase M1: Unique monoclinic axis is OUT-OF-PLANE along z (c_prim).
             # Standard unique-axis-b setting: b_ref = c_prim, (a_ref, c_ref) = (a_p, b_p) with obtuse beta_ref >= 90 deg
@@ -604,8 +606,8 @@ def analyze_symmetry_and_refine(
             len_c = float(np.linalg.norm(u2_use))
             cos_beta = float(np.clip(np.dot(u1, u2_use) / (len_a * len_c + 1e-15), -1.0, 1.0))
             sin_beta = math.sqrt(max(0.0, 1.0 - cos_beta * cos_beta))
-            # spglib monoclinic lattice convention: a along [a*sin(beta), 0, a*cos(beta)] or [a, 0, 0]?
-            # Note: Spacegroup3D.conventional_standard_structure only reads latt.matrix lengths/angles via Lattice().
+            # Conventional monoclinic unique-axis-b basis (a along +x, b along +y, c in xz plane at obtuse beta >= 90 deg).
+            # Spacegroup3D.conventional_standard_structure reads lattice lengths and angles from Lattice().
             ideal_lat = np.array([
                 [len_a, 0.0, 0.0],
                 [0.0, len_b, 0.0],
@@ -642,8 +644,8 @@ def analyze_symmetry_and_refine(
         else:
             # Subcase M2: Unique monoclinic axis is IN-PLANE.
             R2_2d = inplane_r2s[0]
-            m_mono = _shortest_eigenvector_2d(R2_2d, +1, prim_lat[:2])  # unique monoclinic axis b_ref.
-            m_perp = _shortest_eigenvector_2d(R2_2d, -1, prim_lat[:2])  # orthogonal in-plane axis.
+            m_mono = _shortest_eigenvector_2d(R2_2d, +1, prim_lat[:2])  # unique monoclinic axis b_ref
+            m_perp = _shortest_eigenvector_2d(R2_2d, -1, prim_lat[:2])  # orthogonal in-plane axis
             det_2d = int(m_perp[0] * m_mono[1] - m_perp[1] * m_mono[0])
             if det_2d < 0:
                 m_perp = -m_perp
@@ -671,7 +673,7 @@ def analyze_symmetry_and_refine(
                 )
                 sg_num, sg_sym = 11, "P2_1/m"
             else:
-                # Centered monoclinic C2/m. (a_ref = v_perp, b_ref = v_mono, c_ref = c_prim, C-centered on (a_ref, b_ref))
+                # Centered monoclinic C2/m: a_ref = v_perp, b_ref = v_mono, c_ref = c_prim, C-centered on (a_ref, b_ref)
                 ref_lat, ref_f, ref_Z = _build_conventional_cell_from_prim(
                     prim_lat, prim_f, prim_Z, P3, ideal_lat, [np.zeros(3), np.array([0.5, 0.5, 0.0])]
                 )
@@ -707,15 +709,18 @@ def analyze_symmetry_and_refine(
 
 
 def get_symmetry_dataset(cell, symprec=1e-2, angle_tolerance=-1.0):
+    """Return an spglib-compatible symmetry dataset dictionary for ``cell = (lattice, frac_coords, numbers)``."""
     eff_ang = 5.0 if angle_tolerance <= 0 else float(angle_tolerance)
     return analyze_symmetry_and_refine(cell, symprec=symprec, angle_tolerance=eff_ang)
 
 
 def refine_cell(cell, symprec=1e-2, angle_tolerance=-1.0):
+    """Return standardized conventional ``(std_lattice, std_positions, std_types)`` for ``cell``."""
     ds = get_symmetry_dataset(cell, symprec=symprec, angle_tolerance=angle_tolerance)
     return ds["std_lattice"], ds["std_positions"], ds["std_types"]
 
 
 def get_spacegroup(cell, symprec=1e-2, angle_tolerance=-1.0):
+    """Return the Hermann-Mauguin space-group symbol and number string, e.g. ``'P-6m2 (187)'``."""
     ds = get_symmetry_dataset(cell, symprec=symprec, angle_tolerance=angle_tolerance)
     return f"{ds['international']} ({ds['number']})"

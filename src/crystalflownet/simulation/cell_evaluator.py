@@ -421,7 +421,7 @@ def evaluate_all_candidates_forward(
     max_unique_cells: int = 18,
     skip_forward: bool = False,
 ) -> Dict[str, Any]:
-    """Score every candidate's exact 2D lattice cell with forward model + selective Dir-D LM."""
+    """Score each candidate 2D lattice cell via 4-quadrant forward-STEM VarPro and selective trust-region LM refinement."""
     t0 = time.perf_counter()
 
     if skip_forward or len(candidates) == 0:
@@ -528,7 +528,7 @@ def evaluate_all_candidates_forward(
                 )
         cand_cell_indices.append(matched_idx)
 
-    # Selective validated Trust-Region LM joint refinement on large/low-repeat primary cells
+    # Selective trust-region Levenberg-Marquardt joint refinement on large primary cells
     lu1_A = float(np.linalg.norm(u1_px) * PX_SCALE_EXACT) if prim_valid else np.nan
     lu2_A = float(np.linalg.norm(u2_px) * PX_SCALE_EXACT) if prim_valid else np.nan
     dirD_info: Dict[str, Any] = {

@@ -61,7 +61,7 @@ COVALENT_RADIUS_A: Dict[str, float] = {
     sym: float(rc) for sym, (_z, rc) in _ELEMENT_Z_RCOV.items()
 }
 
-# Pauling electronegativity scale (Z = 1.86) for heteropolar/homopolar 3D bond preference
+# Pauling electronegativity scale (Z = 1..86) for heteropolar/homopolar 3D bond preference
 PAULING_EN: Dict[str, float] = {
     "H": 2.20, "He": 0.00,
     "Li": 0.98, "Be": 1.57, "B": 2.04, "C": 2.55, "N": 3.04, "O": 3.44, "F": 3.98, "Ne": 0.00,
@@ -512,7 +512,7 @@ class CrystalCandidate:
 class RefinerConfig:
     """Hyperparameters for forward-STEM likelihood scoring and 3D joint refinement."""
 
-    # Forward STEM physics (exact vision_dataset.py / STEMConv match)
+    # Forward STEM physics (0.05 A/px Z^1.7 STEMConv probe and clipped-Gaussian noise model)
     px_scale: float = PX_SCALE_EXACT
     power_factor: float = 1.7
     noise_var: float = 0.02
@@ -555,7 +555,7 @@ class RefinerConfig:
     w_thick_excess: float = 2.0
     max_half_thick_A: float = 6.5
 
-    # C2DB vacuum-padding law (dev_train median = 15.00 A, p1.p99 = 13.0.16.9 A)
+    # C2DB vacuum-padding distribution (dev_train median = 15.00 A, p1..p99 = 13.0..16.9 A)
     w_vac_pen: float = 0.25
     vac_target_A: float = 15.0
     vac_lo_A: float = 12.5

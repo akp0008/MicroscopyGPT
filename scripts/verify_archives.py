@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Structural and parity checker for the seven AtomGen C2DB STEM `.csv.zip` submission archives.
 
-Validates archive format and internal consistency without reading test ground-truth targets:
+Validates archive format, POSCAR parseability, and POSCAR-to-scalar consistency:
   1. All seven `AI-AtomGen-stem*-c2db-test-*.csv.zip` files exist and contain the expected
      single CSV member (`AI-AtomGen-stem*-c2db-test-*.csv`).
   2. Each CSV has header `id,prediction`, `expected_rows` (default 352) unique IDs, and

@@ -15,10 +15,9 @@ Dataset specification (across all 3,155 train and 352 test records):
     - Test global min / max: ``0`` to ``253`` (per-image min P0/P50/P95/P100 = ``0 / 0 / 2 / 4``; per-image max P0/P5/P50/P95/P100 = ``235 / 242 / 246 / 249 / 253``)
 - Question prompt template (matches all 3,155 train and 352 test rows):
   ``"The chemical formula is <COMPOSITION>. Generate atomic structure description with lattice lengths, angles, coordinates, and atom types. Also predict the Miller index."``
-- Test-split isolation:
-  * Raw HF parquet files include ``answer`` and serialized ``messages`` (with assistant responses) on both train and test splits.
-  * Raw test parquet is stored under ``data/raw/huggingface/``.
-  * ``load_test_inputs()`` reads only the stripped ``data/raw/extracted/test_inputs.jsonl`` and ``test_images/*.png``, asserts the absence of target/message keys, and keeps ``id`` in an outer ``TestInputEnvelope`` wrapper while ``envelope.inputs`` exposes only ``(image, question, composition)`` for predictive functions.
+- Test-split input packaging:
+  * Raw HuggingFace parquet files are stored under ``data/raw/huggingface/``.
+  * ``load_test_inputs()`` reads ``data/raw/extracted/test_inputs.jsonl`` and ``test_images/*.png``, verifies that target/message fields are absent, and returns ``TestInputEnvelope`` objects whose ``.inputs`` property provides ``(image, question, composition)`` separately from ``id``.
 """
 
 import json
@@ -275,11 +274,10 @@ class TrainRecord:
 
 
 class TestInputEnvelope:
-    """Outer wrapper pairing a test record ``id`` with ``(image, question, composition)``.
+    """Outer wrapper pairing a test record ``id`` with ``ModelInputs(image, question, composition)``.
 
-    Predictive functions should accept only ``(image, question, composition)`` via
-    ``envelope.inputs`` (or ``run_predictive_function_on_test(predict_fn)``), keeping
-    ``envelope.id`` outside predictive logic.
+    Pass ``envelope.inputs`` (or use ``run_predictive_function_on_test(predict_fn)``) to
+    evaluate predictive functions on ``(image, question, composition)``.
     """
 
     _FIELDS = ("id", "image", "pil_image", "image_array", "image_path", "question", "composition", "inputs")
@@ -380,11 +378,10 @@ def load_test_inputs(
     as_numpy: bool = False,
     limit: Optional[int] = None,
 ) -> List[TestInputEnvelope]:
-    """Load stripped test input envelopes (352 total unless ``limit`` is set).
+    """Load test input envelopes (352 total unless ``limit`` is set).
 
-    Answers, structure captions, targets, and assistant messages are stripped prior to storage
-    and verified absent on load. Use ``envelope.inputs`` (or ``run_predictive_function_on_test``)
-    so predictive functions receive only ``(image, question, composition)``.
+    Reads ``data/raw/extracted/test_inputs.jsonl`` and verifies that target and message keys
+    are absent. Access ``envelope.inputs`` for the ``(image, question, composition)`` tuple.
     """
     if not TEST_INPUTS_JSONL_PATH.exists():
         raise FileNotFoundError(f"Missing extracted test inputs at {TEST_INPUTS_JSONL_PATH}")

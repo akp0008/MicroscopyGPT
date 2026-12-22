@@ -4,7 +4,7 @@ Crystal structure reconstruction from STEM images
 
 CrystalFlowNet reconstructs periodic crystal structures from simulated STEM images and chemical formulas. It measures image periodicity, resolves competing unit-cell conventions with a neural model, and generates atomic coordinates using conditional flow matching. Forward STEM simulation refines the generated structures. On the 352-image C2DB test split, it achieves lattice-a and lattice-b mean absolute errors of 0.0031 Å and 0.0042 Å, respectively.
 
-This repository contains the training and inference implementation for `iitr_physics_condcrystalflow` on the seven `AI-AtomGen` C2DB STEM benchmarks of [JARVIS-Leaderboard](https://github.com/atomgptlab/jarvis_leaderboard) (dataset [`knc6/microscopygpt-c2db-stem`](https://huggingface.co/datasets/knc6/microscopygpt-c2db-stem), 3,155 training and 352 test structures; Ayush Kumar Pandey, Department of Physics, Indian Institute of Technology Roorkee, `ayush_p@ph.iitr.ac.in`). Results were computed locally with the official evaluator (`jarvis_leaderboard/rebuild.py`) and await maintainer validation.
+This repository contains the training and inference implementation for `iitr_physics_condcrystalflow` on the seven `AI-AtomGen` C2DB STEM benchmarks of [JARVIS-Leaderboard](https://github.com/atomgptlab/jarvis_leaderboard) (dataset [`knc6/microscopygpt-c2db-stem`](https://huggingface.co/datasets/knc6/microscopygpt-c2db-stem), 3,155 training and 352 test structures; Ayush Kumar Pandey, Department of Physics, Indian Institute of Technology Roorkee, `ayush_p@ph.iitr.ac.in`).
 
 ## Method
 
@@ -22,33 +22,30 @@ In the final stage, candidate 3D structures are refined against a differentiable
 
 ## Results
 
-Scores below follow `jarvis_leaderboard/rebuild.py` (`Poscar.from_string` and `pymatgen` `StructureMatcher(ltol=0.3, stol=0.5, angle_tol=10)`, rounded to four decimal places). `StructureMatcher` RMSD is normalized by $(V / N)^{1/3}$ and averaged over matched structures, with match coverage shown beside it. Training-split 5-fold out-of-fold results (`n = 3,155`) are reported separately for stratified folds (grouped by near-duplicate structures) and formula-disjoint folds (`0%` reduced-formula overlap between training and validation folds).
+Test-split results (`n = 352`) were computed locally using the official evaluator (`jarvis_leaderboard/rebuild.py`) and await maintainer validation. Scalar errors and `pymatgen` `StructureMatcher(ltol=0.3, stol=0.5, angle_tol=10)` structural RMSD (normalized by $(V / N)^{1/3}$ and averaged over matched structures) are rounded to four decimal places.
 
-| Metric | Stratified 5-fold OOF (`n = 3,155`) | Formula-disjoint 5-fold OOF (`n = 3,155`) | Held-out test (`n = 352`, local `rebuild.py`) |
-|---|---:|---:|---:|
-| Parseable `POSCAR` and exact reduced formula | 100.0% (`3,155/3,155`) | 100.0% (`3,155/3,155`) | 100.0% (`352/352`) |
-| `POSCAR`-to-scalar discrepancy (6 archives) | 0.000000 Å / 0.000000° | 0.000000 Å / 0.000000° | 0.000000 Å / 0.000000° |
-| Lattice `a` MAE (`stem_a`) | 0.0087 Å | 0.0101 Å | 0.0031 Å |
-| Lattice `a` median absolute error | 0.0000 Å | 0.0000 Å | 0.0000 Å |
-| Lattice `a` within `<= 0.01` Å / `<= 0.05` Å | 97.81% / 98.80% | 97.62% / 98.80% | 99.43% (`350/352`) / 99.72% (`351/352`) |
-| Lattice `b` MAE (`stem_b`) | 0.0193 Å | 0.0181 Å | 0.0042 Å |
-| Lattice `c` MAE (`stem_c`) | 0.1874 Å | 0.1832 Å | 0.1516 Å |
-| Lattice `alpha` / `beta` / `gamma` MAE | 0.0000° / 0.0000° / 0.3189° | 0.0000° / 0.0000° / 0.3170° | 0.0000° / 0.0000° / 0.2813° |
-| `StructureMatcher` match coverage | 96.29% (`3,038/3,155`) | 96.42% (`3,042/3,155`) | 96.02% (`338/352`) |
-| Matched normalized RMSD (`stem`, mean / median) | 0.0719 / 0.0268 | 0.0716 / 0.0276 | 0.0648 / 0.0249 |
-| Covalent-overlap rate (`d < 0.70` covalent-radii sum) | 3.83% | 3.39% | 3.41% (`12/352`) |
-| Formula-unit multiplicity (`Z`) accuracy | 99.37% | 99.52% | — |
+| Metric | Test split (`n = 352`) |
+|---|---:|
+| Parseable `POSCAR` and exact reduced formula | 100.0% (352/352) |
+| `POSCAR`-to-scalar discrepancy (6 archives) | 0.000000 Å / 0.000000° |
+| Lattice `a` MAE (`stem_a`) | 0.0031 Å (median 0.0000 Å; 99.43% [350/352] <= 0.01 Å, 99.72% [351/352] <= 0.05 Å) |
+| Lattice `b` MAE (`stem_b`) | 0.0042 Å |
+| Lattice `c` MAE (`stem_c`) | 0.1516 Å |
+| Lattice `alpha` / `beta` / `gamma` MAE | 0.0000° / 0.0000° / 0.2813° |
+| `StructureMatcher` match coverage | 96.02% (338/352) |
+| Matched normalized structural RMSD (`stem`, mean / median) | 0.0648 / 0.0249 |
+| Covalent-overlap rate (`d < 0.70` covalent-radii sum) | 3.41% (12/352) |
 
 ## Training
 
-All neural models are trained from scratch on the `3,155` C2DB structures in the `knc6/microscopygpt-c2db-stem` training split (`0db756fb10712364f3f870e17dea2ae18442ee37`), without tree ensembles, external foundation models, or training-structure lookup. The unit-cell ranking networks and composition-prior network (`50` checkpoints across five stratified and five formula-disjoint folds) were fit on all `3,155` training structures, while the 10-fold coordinate flow models (`10` checkpoints) and slab `c`-axis networks (`21` checkpoints) were fit on 10 folds of the `2,766`-structure development subset and evaluated out-of-sample on the remaining `389` training structures. Model development and selection used the training split; earlier releases were evaluated on the official test set, and the current checkpoint was frozen prior to its test evaluation. Architecture dimensions, training losses, and release notes are in [`docs/method.md`](docs/method.md).
+All neural models are trained from scratch on the `3,155` C2DB structures in the `knc6/microscopygpt-c2db-stem` training split (`0db756fb10712364f3f870e17dea2ae18442ee37`), without tree ensembles, external foundation models, or training-structure lookup. Model selection and out-of-fold validation on the training split use two 5-fold cross-validation partitions (`data/splits/c2db_splits.json`): a stratified 5-fold split grouping near-duplicate crystal structures into the same fold and a formula-disjoint 5-fold split with zero reduced-formula overlap between training and validation folds (`50` unit-cell ranking and composition-prior checkpoints fit across the 10 folds of all `3,155` training structures, paired with `10` coordinate-flow and `21` slab `c`-axis checkpoints fit across 10 folds of a `2,766`-structure training subset and validated out-of-sample on the remaining `389` training structures). Architecture specifications, training objectives, and complete 5-fold training-split validation tables (`n = 3,155`) are in [`docs/method.md`](docs/method.md).
 
 ## Reproduction
 
-`scripts/run_inference.sh` automatically downloads and verifies by SHA-256 the checkpoint bundle `crystalflownet_v5_neural_bundle.pt.gz` (`423,648,912` bytes, `SHA256: 54176b1059d96a61e481695180fe0c5df31a5910cc6024e42214726e66ec6d53`) and the 352 test inputs (`id`, `image`, `question`), writing the seven `AI-AtomGen-stem*-c2db-test-*.csv.zip` archives (`id,prediction` CSVs inside each ZIP):
+`scripts/run_inference.sh` automatically downloads and verifies by SHA-256 the checkpoint bundle `crystalflownet_v5_neural_bundle.pt.gz` (`423,648,912` bytes, `SHA256: 54176b1059d96a61e481695180fe0c5df31a5910cc6024e42214726e66ec6d53`) from release [`v5.0.0-neural`](https://github.com/akp0008/MicroscopyGPT/releases/tag/v5.0.0-neural) and the 352 test inputs (`id`, `image`, `question`), writing the seven `AI-AtomGen-stem*-c2db-test-*.csv.zip` archives (`id,prediction` CSVs inside each ZIP):
 
 ```bash
-git clone -b v5.0.1 https://github.com/akp0008/MicroscopyGPT.git
+git clone -b v5.0.2 https://github.com/akp0008/MicroscopyGPT.git
 cd MicroscopyGPT
 pip install -r requirements.txt
 
@@ -75,7 +72,7 @@ python3 scripts/train.py --workers 24
 
 ```text
 requirements.txt                                 Python dependencies
-docs/method.md                                   Architecture, loss equations, and evaluation history
+docs/method.md                                   Architecture, training losses, and 5-fold validation tables
 data/splits/c2db_splits.json                     5-fold stratified and formula-disjoint training splits
 contributions/iitr_physics_condcrystalflow/      Submitted .csv.zip archives, metadata.json, and run.sh
 src/crystalflownet/data/                         Dataset loader (exposes image and formula on test)

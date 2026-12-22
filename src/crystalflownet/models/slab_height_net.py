@@ -146,7 +146,7 @@ class NeuralSlabCNet(nn.Module):
             nn.LayerNorm(d),
             nn.SiLU(),
         )
-        # Predict vacuum clearance delta around 15.0 A, direct c, and learned blend gate
+        # Predict vacuum clearance delta around 15.0 Å, direct c, and learned blend gate
         self.head = nn.Linear(d, 3)
 
     def forward(
@@ -159,7 +159,7 @@ class NeuralSlabCNet(nn.Module):
         atom_mask: torch.Tensor,   # (B, N)
         geom: torch.Tensor,        # (B, 14)
         glob_feat: torch.Tensor,   # (B, D_glob)
-        h_slab: torch.Tensor,      # (B,) Angstroms
+        h_slab: torch.Tensor,      # (B,) Å
     ) -> torch.Tensor:
         h_comp, _ = self.comp_enc(elem_z, elem_feat, elem_mask)
         h_at = self.atom_enc(torch.cat([atom_feat, (abs_dz / 5.0).unsqueeze(-1)], dim=-1))

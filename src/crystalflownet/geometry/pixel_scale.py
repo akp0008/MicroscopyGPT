@@ -1,7 +1,8 @@
 """Physical pixel scale and coordinate grid mapping for STEM images.
 
-Decouples pixel-space subpixel translation vectors (dx_px, dy_px) from the physical
-Angstrom conversion law verified against AtomGPT's stemconv.py / vision_dataset.py.
+Decouples pixel-space subpixel translation vectors ``(dx_col, dy_row)`` from the
+physical Angstrom conversion (default ``0.05 A/px`` across a ``256 x 256`` raster
+with ``12.75 A`` center-to-center span and Cartesian-to-row/col axis mapping).
 """
 from __future__ import annotations
 
@@ -37,14 +38,14 @@ class PixelScaleConfig:
         width: int = 256,
         height: int = 256,
     ) -> "PixelScaleConfig":
-        """Exact physical grid law of AtomGPT/JARVIS STEMConv (`vision_dataset.py` + `convolution_apprx.py`).
+        """Return the ``0.05 A/px`` STEMConv grid mapping with Cartesian ``X`` along image rows.
 
-        In `STEMConv.simulate_surface`:
-          - `view_size = px_scale * (output_px - 1)` = `0.05 * 255 = 12.75 A` (center-to-center span of 256 px)
-          - `atom_px = pos / px_scale` -> exact uniform spacing `0.05000000000000000 A/px`
-          - `rows, cols = rounded[:, 0], rounded[:, 1]` -> simulation Cartesian X (`a1` of `Surface`)
-            maps to NumPy array axis 0 (`rows` = vertical Y), and simulation Cartesian Y (`a2_perp`)
-            maps to NumPy array axis 1 (`cols` = horizontal X), i.e., `transpose_xy = True`!
+        In ``STEMConv.simulate_surface``:
+          - ``view_size = px_scale * (output_px - 1)`` (``12.75 A`` center-to-center span for 256 px)
+          - ``atom_px = pos / px_scale`` (uniform ``0.05 A/px`` grid step)
+          - ``rows, cols = rounded[:, 0], rounded[:, 1]``: simulation Cartesian ``X`` (``a1`` of
+            ``Surface([0, 0, 1])``) maps to NumPy axis 0 (rows / vertical) and Cartesian ``Y``
+            maps to axis 1 (columns / horizontal), setting ``transpose_xy = True``.
         """
         return cls(
             sx_angstrom=float(px_scale),

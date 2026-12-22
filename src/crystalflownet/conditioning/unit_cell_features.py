@@ -27,7 +27,7 @@ from src.crystalflownet.simulation.variable_projection import score_hypotheses_v
 from src.crystalflownet.geometry.periodicity import ContinuousTranslationScorer, _prepare_image_float, compute_overlap_surfaces
 from src.crystalflownet.geometry.lattice_candidates import PX_SCALE_EXACT, _parse_formula, generate_phase2_candidates
 
-PX_SCALE_A: float = PX_SCALE_EXACT  # 0.05 A/px
+PX_SCALE_A: float = PX_SCALE_EXACT  # 0.05 Å/px
 UNIVERSAL_2D_COV_PACKING: float = 0.665
 MAX_UNIT_CELL_ATOMS: int = 12
 
@@ -298,8 +298,8 @@ def extract_spatial_spectral_tensor(
     else:
         ch0_128 = _pool_2x2_mean(ch0_256)
         ch1_128 = _pool_2x2_mean(ch1_256)
-        # Central 128x128 crop of 256x256 fftshift keeps all crystallographic Bragg orders (q <= 5.0 A^-1,
-        # d >= 0.20 A) at full native reciprocal-space resolution without blurring 1-bin Bragg peaks.
+        # Central 128x128 crop of 256x256 fftshift keeps all crystallographic Bragg orders (q <= 5.0 Å^-1,
+        # d >= 0.20 Å) at full native reciprocal-space resolution without blurring 1-bin Bragg peaks.
         fft_crop = log_pwr[64:192, 64:192]
         ch2_128 = np.clip(fft_crop / max(float(np.max(fft_crop)), 12.0), 0.0, 1.0)
         # 2x2 pooled central 256x256 ZNCC aligns real-space pixel displacements 1:1 with channels 0 and 1.
@@ -455,7 +455,7 @@ def _build_covalent_blank_hypotheses(
             seeds.append((a_hex, a_hex, 119, f"covalent_area_pack_hex_z{zm}"))
             seeds.append((a_sq, a_sq, 90, f"covalent_area_pack_ortho_z{zm}"))
 
-    # 2. Uniform covalent bond-sum scale grid r_cov_sum * {1.0 . 3.0}
+    # 2. Uniform covalent bond-sum scale grid r_cov_sum * {1.0 .. 3.0}
     for mult, gi in (
         (1.00, 119),
         (1.25, 119),
@@ -731,9 +731,9 @@ def compute_hypotheses_v3_and_planegroup(
     scorer: Optional[ContinuousTranslationScorer] = None,
     cached_v3_observables: Optional[np.ndarray] = None,
 ) -> Tuple[np.ndarray, np.ndarray, Optional[CellFieldConditioningV3]]:
-    """Compute `(M, 39)` `cell_field_v3` observables and `(M, 10)` shift-invariant plane-group residuals.
+    """Compute `(M, 39)` `CELL_V3_OBSERVABLE_NAMES` observables and `(M, 10)` shift-invariant plane-group residuals.
 
-    Uses the exact `0.45` px `(va_rc_px, vb_rc_px)` deduplication tolerance across `0.01` A grid copies.
+    Uses the exact `0.45` px `(va_rc_px, vb_rc_px)` deduplication tolerance across `0.01` Å grid copies.
     If `cached_v3_observables` is supplied (offline cache assembly), still computes exact plane-group
     residuals from `phi_cell_v3[1]` and returns `cached_v3_observables` after verifying shape.
     """

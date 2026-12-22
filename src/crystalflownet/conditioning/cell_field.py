@@ -1,12 +1,12 @@
 """Periodic fractional unit-cell STEM conditioning tensor and 2D lattice hypothesis generator.
 
 Geometric conditioning module for 3D crystal structure reconstruction from simulated HAADF-STEM
-micrographs (`Surface([0, 0, 1])` row/column projection at `0.05` A/px):
+micrographs (`Surface([0, 0, 1])` row/column projection at `0.05` Å/px):
   1. Constructs candidate 2D unit-cell hypotheses `(a, b, gamma)` together with `(row, col)` pixel
      basis vectors `(va_rc_px, vb_rc_px)` and 2x2 surface-to-target transformation matrices `M`
      (covering conventional orthorhombic and monoclinic axis permutations, 120-deg broken-C3 rhombic
      and C2/m anisotropic Peierls cells, sqrt(2) primitive/centered square cells, 2x2 / 2x1 / 1x2
-     supercells, centered-triclinic dimers, and 0.01 A grid / integer-gamma candidates).
+     supercells, centered-triclinic dimers, and 0.01 Å grid / integer-gamma candidates).
   2. For a proposed 2D cell basis `(va_rc_px, vb_rc_px)`, folds all in-bounds unit-cell repeats inside
      the 256x256 STEM image onto the periodic fractional torus `[0, 1)^2` via separable 4-tap
      cubic B-spline interpolation, performs metric-aware reciprocal-space Tikhonov-Wiener
@@ -41,7 +41,7 @@ from src.crystalflownet.geometry.lattice_candidates import PX_SCALE_EXACT, SQRT2
 
 # Precomputed radial MTF of the STEMConv probe, dataset blur, and matched Wiener filter
 def _build_exact_stemconv_mtf_table() -> Tuple[np.ndarray, np.ndarray]:
-    """Precompute 1D radial MTF H(q) (q in cycles/Angstrom) matching STEMConv + blur(1) + Wiener(2)."""
+    """Precompute 1D radial MTF H(q) (q in cycles/Å) matching STEMConv + blur(1) + Wiener(2)."""
     N = 256
     px = PX_SCALE_EXACT
     xg = np.fft.fftfreq(N) * N * px
@@ -56,7 +56,7 @@ def _build_exact_stemconv_mtf_table() -> Tuple[np.ndarray, np.ndarray]:
     probe = interpolate.interp1d(xp, prof, fill_value=0.0, bounds_error=False)(r)
 
     # Effective combined blur in ContinuousTranslationScorer.work_img:
-    # dataset sigma=1.0 px + matched Wiener sigma=2.0 px -> sigma_tot = sqrt(5) px = 0.1118 A
+    # dataset sigma=1.0 px + matched Wiener sigma=2.0 px -> sigma_tot = sqrt(5) px = 0.1118 Å
     fx = np.fft.fftfreq(N, d=px)
     fy = np.fft.fftfreq(N, d=px)
     q_grid = np.sqrt(fx[:, None] ** 2 + fy[None, :] ** 2)
@@ -297,7 +297,7 @@ def propose_2d_lattice_hypotheses(
 
     Covers 1x1, 2x1/1x2, and 2x2 supercells (including Z_mult = 4 structures), anisotropic C2/m Peierls
     and centered-rectangular distortions, sqrt(2) primitive/centered square transformations, unimodular
-    triclinic dimer bases, and 0.01 A grid / integer-gamma candidates.
+    triclinic dimer bases, and 0.01 Å grid / integer-gamma candidates.
     """
     arr = _prepare_image_float(np.asarray(img_uint8))
     sc = scorer if scorer is not None else ContinuousTranslationScorer(arr)
@@ -614,7 +614,7 @@ def propose_2d_lattice_hypotheses(
             _add_hyp(va_rh, vb_rh, "broken_c3_120_rhombic", prio=(2 if has_hh else 7) + base_prio_offset)
             _add_hyp(2.0 * va_rh, 2.0 * vb_rh, "peierls_2x2_rhombic", prio=(4 if is_grp4_mxy else 9) + base_prio_offset)
 
-            # Unique-axis C2/m centered-monoclinic primitive and 2x2 supercell (a .= b, gamma ~ 118-119 deg)
+            # Unique-axis C2/m centered-monoclinic primitive and 2x2 supercell (a ≠ b, gamma ~ 118-119 deg)
             short_v, long_v = (r1_px, r2_px) if ra <= rb else (r2_px, r1_px)
             vb_c2m = -0.5 * short_v + 0.5 * long_v
             _add_hyp(short_v, vb_c2m, "broken_c3_120_rhombic", prio=6 + base_prio_offset)
@@ -778,7 +778,7 @@ def propose_2d_lattice_hypotheses(
             _add_hyp(va_du, vb_du, "triclinic_dimer_diag_u2", prio=10)
             _add_hyp(vb_du, va_du, "triclinic_dimer_u2_diag", prio=11)
 
-    # Deduplicate structural 2D hypotheses by `(a, b, gamma_int)` within `(2.5e-3 A, 2.5e-3 A, 1 deg)`
+    # Deduplicate structural 2D hypotheses by `(a, b, gamma_int)` within `(2.5e-3 Å, 2.5e-3 Å, 1 deg)`
     raw_props.sort(key=lambda h: (h.prior_priority, -h.ncc_mean))
     merged: List[Lattice2DHypothesis] = []
     for prop in raw_props:
@@ -802,7 +802,7 @@ def propose_2d_lattice_hypotheses(
                 ex.ncc_mean = prop.ncc_mean
                 ex.nrmse_mean = prop.nrmse_mean
 
-    # Append explicit 0.01 A POSCAR-grid and integer-gamma candidates while preserving structural diversity
+    # Append explicit 0.01 Å POSCAR-grid and integer-gamma candidates while preserving structural diversity
     n_grid_reserve = min(5, max(0, max_hypotheses - 12))
     struct_kept = merged[: max(1, max_hypotheses - n_grid_reserve)]
     grid_extras: List[Lattice2DHypothesis] = []
@@ -1052,7 +1052,7 @@ def compute_cell_conditioning_field(
     safe_cnt = np.maximum(cnt, 1.0)
     mean_haadf = np.sum(samples * valid_mask, axis=0) / safe_cnt
 
-    # Fill any empty torus bin (when cell dimension exceeds 12.2 A) via center-cell B-spline sampling
+    # Fill any empty torus bin (when cell dimension exceeds 12.2 Å) via center-cell B-spline sampling
     if np.any(cnt == 0):
         zero_mask = cnt == 0
         c_pts_r = np.clip(center_rc[0] + (UU[zero_mask] - 0.5) * va[0] + (VV[zero_mask] - 0.5) * vb[0], 1.0, H - 2.0)
@@ -1070,9 +1070,9 @@ def compute_cell_conditioning_field(
     mean_repeats = int(round(float(np.mean(cnt))))
 
     # Metric-aware reciprocal-space Tikhonov-Wiener PSF deconvolution on the G x G periodic torus
-    V_ang = V_mat * PX_SCALE_EXACT  # rows are va_A, vb_A in Angstroms
+    V_ang = V_mat * PX_SCALE_EXACT  # rows are va_A, vb_A in Å
     if abs(np.linalg.det(V_ang)) > 1e-3:
-        G_rec = np.linalg.inv(V_ang).T  # rows are ga, gb in cycles/Angstrom: g_{h,k} = h*ga + k*gb
+        G_rec = np.linalg.inv(V_ang).T  # rows are ga, gb in cycles/Å: g_{h,k} = h*ga + k*gb
     else:
         G_rec = np.eye(2) * 0.25
 
@@ -1102,7 +1102,7 @@ def compute_cell_conditioning_field(
             iu0, iv0 = int(cand_us[0]), int(cand_vs[0])
         else:
             # Deterministic tie-break among equal-Z symmetry-equivalent peaks:
-            # select the peak maximizing positive-quadrant `(du in [1.G//2], dv in [1.G//2])` density
+            # select the peak maximizing positive-quadrant `(du in [1, G//2 - 1], dv in [1, G//2 - 1])` density
             best_tie = -np.inf
             iu0, iv0 = int(cand_us[0]), int(cand_vs[0])
             q_slice = np.arange(1, G // 2)

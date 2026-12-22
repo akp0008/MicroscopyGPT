@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Development-split (n=2,766) 5-fold training and held-out audit (n=389) evaluation for V5 Stage-1 models.
+"""Development-split (n=2,766) 5-fold training and held-out audit (n=389) evaluation for cell-ranking models.
 
 Trains `V5BlankEdgeNet` and orbit-ranking models (`V5PLEFTOrbitNet`, `V5JointZOrbitNet`,
 `V5PairwiseResMLPNet`) on `dev_train_ids` (`n = 2,766`, using 5-fold `rep_folds` and/or
@@ -7,10 +7,11 @@ Trains `V5BlankEdgeNet` and orbit-ranking models (`V5PLEFTOrbitNet`, `V5JointZOr
 `dev_train_ids` and out-of-sample predictions on the held-out `audit_ids` (`n = 389`).
 
 Feature sources (`--feature-source`):
-  - `v5_full`: V5 equivalence-orbit proposals (`train_3155_v5_orbits.pkl`) combined with
+  - `v5_full`: Equivalence-orbit proposals (`data/cache/train_orbits.pkl`) combined with
     basis-convention, stoichiometry, and pairwise-antisymmetric features
-    (`train_3155_v5_convention_features.pkl`).
-  - `v4_cache`: V4 analytical caches for feature-set ablation.
+    (`data/cache/train_conventions.pkl`).
+  - `v4_cache`: Reduced analytical candidate caches (`data/cache/dev_analytical_hyps.pkl`,
+    `data/cache/audit_analytical_hyps.pkl`) for feature-set ablation.
 
 CLI usage:
   python scripts/train_cell_ranker.py --feature-source v5_full --schemes rep_folds,group_folds --arches ple_ft,joint_z,pair_resmlp --out-dir <dir> [--save-ckpts] [--resume]
@@ -93,7 +94,7 @@ def load_v5_full_tensors(
     conv_pkl: Path = V5_CONV_PKL,
     max_hyps: int = 28,
 ) -> Dict[str, Any]:
-    """Assemble batched V5 orbit, basis-convention, and pairwise-antisymmetric feature tensors for `all_ids`."""
+    """Assemble batched equivalence-orbit, basis-convention, and pairwise-antisymmetric feature tensors for `all_ids`."""
     with open(orbits_pkl, "rb") as f:
         orb_payload = pickle.load(f)
     orb_by_id: Dict[str, Dict[str, Any]] = orb_payload["by_id"]
@@ -215,8 +216,8 @@ def load_v5_full_tensors(
         is_edge[i] = bool(cent["is_true_1d_stripe"]) or bool(oent["is_edge_on_stripe"])
 
     # Seven feature groups inside the 157-dim candidate vector:
-    # [0:11] geom, [11:25] orbit_tag+M_rel, [25:85] bspline+cellv3+pg+varpro,
-    # [85:103] conv_A(orient), [103:121] conv_B(motif/glide), [121:139] conv_C(varpro/dtft), [139:157] conv_D(steric/pack)
+    # [0:11] geometry, [11:25] orbit_tag+M_rel, [25:85] bspline+folded_cell+point_group+varpro,
+    # [85:103] orientation, [103:121] motif/glide, [121:139] varpro/dtft, [139:157] steric/packing
     o0 = d_geom_o
     o1 = o0 + d_tag_o + 5
     o2 = o1 + d_phys_o
@@ -390,7 +391,7 @@ def evaluate_predictions(
     edge_cp_prior_w: float = 0.65,
     label: str = "",
 ) -> Dict[str, Any]:
-    """Decode V5 orbit posteriors and compute lattice MAE, Z_mult accuracy, and error-mechanism counts."""
+    """Decode orbit-ranking posteriors and compute lattice MAE, Z_mult accuracy, and error-mechanism counts."""
     ae_a: List[float] = []
     ae_b: List[float] = []
     ae_g: List[float] = []

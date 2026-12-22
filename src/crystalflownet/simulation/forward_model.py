@@ -1,17 +1,18 @@
-"""Fast exact and differentiable STEM forward renderer (Direction D).
+"""Vectorized HAADF-STEM forward renderer and periodic motif variable-projection solver.
 
-Matches ``jarvis.analysis.stem.convolution_apprx.STEMConv`` (and will be locked
-against ``external/atomgpt`` ``vision_dataset.py`` / ``stemconv.py`` once verified).
+Implements ``STEMConv``-compatible HAADF-STEM convolution physics (``0.05 A/px``,
+``256 x 256`` default output, ``Z^1.7`` atomic-number scaling,
+``Gaussian(0.5 A) + 0.5 * Lorentzian2(0.5 A)`` probe kernel via precomputed ``rfft2``,
+bilinear delta splatting with optional unbuffered fancy-indexing overlap replication,
+analytic clipped-Gaussian noise expectation ``E[clip(u + N(0, 0.02), 0, 1)]``, and
+``gaussian_filter(sigma=1.0)`` post-processing):
 
-Provides two layers:
-1. ``FastSTEMRenderer``: exact vectorized re-implementation of ``STEMConv`` using
-   precomputed probe FFTs (``scipy.fft.rfft2``), optional exact replication of
-   NumPy's unbuffered fancy-indexing quirk for overlapping same-Z atoms, exact
-   post-processing/normalization/uint8 quantization, and sub-millisecond reuse.
-2. ``MotifForwardModel``: fast compact K-column periodic motif renderer with
-   variable-projection linear solver for column weights ``w_k >= 0`` and
-   background ``b``, plus masked/half-image fitting and cross-prediction for
-   Direction D joint lattice + motif refinement.
+1. ``FastSTEMRenderer.simulate_2d_crystal``: full 2D crystal supercell forward render
+   from a ``(2, 2)`` Angstrom lattice matrix, fractional coordinates, and atomic numbers.
+2. ``FastSTEMRenderer.render_motif_basis_images`` and ``solve_motif_weights``: K-column
+   periodic motif basis rendering in ``(row, col)`` pixel coordinates with non-negative
+   variable-projection linear solve for column weights ``w_k >= 0`` and background ``b``
+   over full or masked regions.
 """
 
 from dataclasses import dataclass
@@ -77,13 +78,12 @@ class RenderConfig:
     # does NOT accumulate duplicate same-species (row, col) indices in a single
     # call; set True to match STEMConv bit-for-bit, False for physical add.at.
     replicate_buffered_splat_quirk: bool = True
-    # Post-processing export conventions (verified against vision_dataset.py):
-    # vision_dataset.py does NOT transpose or flip: pos[:,0] (Cartesian x = a1)
-    # maps directly to image axis 0 (rows / vertical), pos[:,1] to axis 1 (cols).
+    # Coordinate export convention: pos[:, 0] (Cartesian x = a1) maps directly to
+    # image axis 0 (rows / vertical), and pos[:, 1] maps to axis 1 (columns / horizontal).
     transpose_output: bool = False
     flip_vertical: bool = False
-    # Exact vision_dataset.py artifact parameters:
-    # random_noise(mode="gaussian", var=0.02) followed by gaussian_filter(sigma=1.0)
+    # Image noise and blur parameters: additive Gaussian noise (var=0.02) clipped to [0, 1],
+    # followed by gaussian_filter(sigma=1.0).
     noise_var: float = 0.02
     blur_sigma: float = 1.0
     # Whether to bake gaussian_filter(sigma=blur_sigma) into probe_rfft for fast motif rendering
@@ -91,7 +91,7 @@ class RenderConfig:
 
 
 def expected_clipped_gaussian(u: np.ndarray, var: float = 0.02) -> np.ndarray:
-    """Exact analytic expectation E[clip(u + N(0, var), 0, 1)] of vision_dataset noise."""
+    """Analytic expectation ``E[clip(u + N(0, var), 0, 1)]`` under clipped additive Gaussian noise."""
     if var <= 0.0:
         return np.clip(u, 0.0, 1.0)
     sig = float(np.sqrt(var))
@@ -131,7 +131,7 @@ def apply_stochastic_artifacts_uint8(
     blur_sigma: float = 1.0,
     rng: Optional[np.random.Generator] = None,
 ) -> np.ndarray:
-    """Exact stochastic replica of vision_dataset.py lines 389-401 -> uint8 (256, 256)."""
+    """Apply min-max normalization, clipped Gaussian noise (``var``), Gaussian blur (``sigma``), and ``uint8`` quantization."""
     if rng is None:
         rng = np.random.default_rng()
     arr = np.asarray(raw_img, dtype=np.float64)
@@ -537,7 +537,7 @@ class FastSTEMRenderer:
 
         if nonnegative:
             # Allow unrestricted background by centering or shifting, or solve NNLS with b >= -0.2
-            # In STEM images background >= 0, so NNLS directly on [w_1.w_K, b] is physical.
+            # In STEM images background >= 0, so NNLS directly on [w_1..w_K, b] is physical.
             if ridge > 0:
                 # Normal equations augmentation for numerical stability
                 A = np.vstack([X, np.sqrt(ridge) * np.eye(K + 1)])

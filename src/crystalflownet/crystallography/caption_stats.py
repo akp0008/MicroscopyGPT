@@ -1,4 +1,10 @@
-"""Task 1: Training-set structure caption precision audit and lattice-order statistics."""
+"""Structure caption numerical precision analysis and in-plane lattice-order statistics.
+
+Analyzes decimal rounding and angle floor-truncation quantization in C2DB structure
+captions (2-decimal lattice lengths in Angstroms, integer-truncated lattice angles in
+degrees, 3-decimal fractional coordinates) and computes summary statistics on in-plane
+``(a, b)`` length ordering across angle, crystal-system, and stoichiometry subsets.
+"""
 
 import math
 import re
@@ -35,12 +41,12 @@ def anonymous_stoichiometry(formula: str) -> str:
 
 
 def compute_caption_precision_audit(records: Sequence[Any]) -> Dict[str, Any]:
-    """Audit exact decimal precision and truncation/rounding behavior of all training captions.
+    """Analyze decimal precision and rounding/truncation quantization of structure captions.
 
-    Verifies `vision_dataset.py` `get_crystal_string_t`:
-    - Lattice lengths `a, b, c`: formatted with `"{0:.2f}".format(x)` (2 decimal places, 0.01 A grid).
-    - Lattice angles `alpha, beta, gamma`: formatted with `str(int(x))` (floor truncation toward zero).
-    - Fractional coordinates: formatted with `"{0:.3f}".format(x)` (3 decimal places, 0.001 fractional grid).
+    Inspects caption formatting across a record sequence:
+    - Lattice lengths ``a, b, c`` (Angstroms): 2 decimal places (``0.01 A`` grid).
+    - Lattice angles ``alpha, beta, gamma`` (degrees): floor-truncated integers toward zero.
+    - Fractional coordinates ``(u, v, w)`` in ``[0, 1)^3``: 3 decimal places (``0.001`` grid).
     """
     a_dec: Counter = Counter()
     b_dec: Counter = Counter()
@@ -136,7 +142,7 @@ def compute_caption_precision_audit(records: Sequence[Any]) -> Dict[str, Any]:
 
 
 def compute_lattice_order_stats(records: Iterable[Any]) -> Dict[str, Any]:
-    """Compute exact counts, fractions, and oracle MAEs (`min(a,b)`, `max(a,b)`, `(a+b)/2`) on a record subset."""
+    """Compute ``a`` vs ``b`` ordering counts, fractions, and ``min(a,b)``/``max(a,b)``/mean MAE (in Angstroms)."""
     recs = list(records)
     n = len(recs)
     if n == 0:
@@ -174,7 +180,12 @@ def compute_lattice_order_stats(records: Iterable[Any]) -> Dict[str, Any]:
 
 
 def compute_full_task1_report(records: Sequence[Any], crystal_systems: Sequence[str] = ()) -> Dict[str, Any]:
-    """Compute complete Task 1 report across first 100, full 3,155, gamma classes, crystal systems, and stoichiometries."""
+    """Compute caption precision and in-plane lattice-order statistics across dataset subsets.
+
+    Aggregates ``compute_caption_precision_audit`` and ``compute_lattice_order_stats``
+    over the full sequence, its first 100 entries, anisotropic (``a ≠ b``) entries,
+    included-angle ``gamma`` classes, top anonymous stoichiometries, and optional crystal systems.
+    """
     precision = compute_caption_precision_audit(records)
     first_100 = compute_lattice_order_stats(records[:100])
     all_records = compute_lattice_order_stats(records)

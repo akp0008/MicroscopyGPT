@@ -40,7 +40,7 @@ import numpy as np
 from src.crystalflownet.crystallography.caption_stats import anonymous_stoichiometry
 from src.crystalflownet.crystallography.canonical_crystal import ANION_ELEMENTS, ELEMENT_Z_RCOV, MAX_DEV_ATOMS, SUPPORTED_Z_MULTS, Z_MULT_TO_CLASS, build_canonical_species_list, parse_reduced_formula
 
-# Periodic-table descriptors for Z = 1.86:
+# Periodic-table descriptors for Z = 1..86:
 # symbol -> (Z, r_cov_A, pauling_chi, group, period, block_code, valence_e, formal_ox)
 # block_code: 0 = s-block, 1 = p-block, 2 = d-block, 3 = f-block
 ELEMENT_ELECTRONIC_TABLE: Dict[str, Tuple[int, float, float, int, int, int, int, float]] = {
@@ -262,7 +262,7 @@ def compute_species_sublayer_priors(composition: str, z_mult: int = 1) -> Dict[s
 
     half_thick_A = _estimate_formula_half_thickness_A(reduced)
 
-    # Assign context-aware shell tier (0.4) and relative vertical depth in [0, 1] per unique element
+    # Assign context-aware shell tier (0..4) and relative vertical depth in [0, 1] per unique element
     el_shell: Dict[str, int] = {}
     el_rel_depth: Dict[str, float] = {}
 

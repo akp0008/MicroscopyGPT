@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Full-3,155 10-fold training and 3D out-of-fold validation for CrystalFlowNet-V5.
+"""Full-3,155 10-fold training and 3D out-of-fold validation for CrystalFlowNet.
 
-Trains and evaluates the three-stage V5 pipeline across all 3,155 C2DB STEM training
-records using `data/splits/c2db_splits.json` (5 stratified near-duplicate-grouped
+Trains and evaluates the three-part CrystalFlowNet pipeline across all 3,155 C2DB STEM
+training records using `data/splits/c2db_splits.json` (5 stratified near-duplicate-grouped
 folds `rep_folds_3155` and 5 formula-disjoint folds `group_folds_3155`):
   - `stage1`: 10-fold `V5BlankEdgeNet` (2 full seeds/fold) and orbit-ranking experts
     (`V5PLEFTOrbitNet`, `V5JointZOrbitNet`, `V5PairwiseResMLPNet`) combined via
     product-of-experts pooling and minimum-expected-L1 decoding.
   - `stage2`: 10-fold proper-`SO(3)` `NeuralMultiModeCrystalFlowModel` trained on
-    `train_3155_aligned_phi_v5_so3.pkl` and 10-fold `V5SlabCNet` (3 seeds/fold,
-    `c >= h_slab + 11.5 A`).
+    `data/cache/train_aligned_fields.pkl` and 10-fold `V5SlabCNet` (3 seeds/fold,
+    `c >= h_slab + 11.5 Å`).
   - `stage3_eval`: Out-of-fold 3D flow sampling (`sample_crystal_flow_any_natoms`),
     visibility-weighted coordinate refinement (`refine_and_rank_3d_samples_v5`,
     `allow_micro_lattice=False`), `V5SlabCNet` `c`-axis prediction, VASP5/JARVIS
@@ -197,7 +197,7 @@ def run_stage1_3155(
     recs: Dict[str, Any],
     out_dir: Path,
 ) -> Dict[str, Any]:
-    """Train 10-fold Stage-1 models (`V5BlankEdgeNet` and orbit-ranking experts) on all 3,155 training records."""
+    """Train 10-fold cell-ranking models (`V5BlankEdgeNet` and orbit-ranking experts) on all 3,155 training records."""
     t0 = time.perf_counter()
     all_ids: List[str] = list(splits["all_train_ids"])
     n_all = len(all_ids)
@@ -406,7 +406,7 @@ def run_stage1_3155(
         )
         print(f"      mechanisms: {ev_poe['mechanisms']}", flush=True)
 
-        # Decode top-k OOF cell proposals for Stage-3 evaluation
+        # Decode top-k OOF cell proposals for 3D structure evaluation
         dec_map: Dict[str, Any] = {}
         for i, rid in enumerate(all_ids):
             dec = decode_v5_orbit_proposals(

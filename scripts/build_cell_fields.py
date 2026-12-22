@@ -6,8 +6,8 @@ For each training structure in `load_train_records`:
      vacuum gap along `c`, centers `dz` to zero mean (in Angstroms), and orders atoms
      canonically by `(-Z, symbol, u, v, dz)`.
   2. Selects the closest ground-truth-matching 2D basis `(va_rc_px, vb_rc_px)` from the
-     V5 orbit proposal cache and extracts the periodic 5-channel `32x32` unit-cell field
-     `Phi_cell` and peak tokens via `extract_unit_cell_field`.
+     precomputed orbit proposal cache and extracts the periodic 5-channel `32x32` unit-cell
+     field `Phi_cell` and peak tokens via `extract_unit_cell_field`.
   3. Registers `(uv, dz)` to `Phi_cell[1]` over 2D metric-preserving integer isometries
      `T in GL_2(Z)` while preserving 3D chirality (`dz -> -dz` when `det(T) == -1`),
      using FFT cross-correlation with subpixel quadratic peak refinement.

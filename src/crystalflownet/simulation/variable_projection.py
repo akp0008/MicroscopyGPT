@@ -5,8 +5,8 @@ Provides:
      hypotheses ``(va_rc_px, vb_rc_px)`` from a 256x256 STEM micrograph using the
      4-quadrant Gram-matrix Cholesky-NNLS solver in ``src.crystalflownet.simulation.cell_evaluator``.
   2. Multi-core ``dev_train`` precomputation script saving per-hypothesis VarPro
-     features to ``src/generative/refinement/outputs/dev_train_hyp_varpro.pkl``
-     with live-vs-cached parity checks.
+     features to ``DEFAULT_OUT_PATH`` (``outputs/dev_train_hyp_varpro.pkl`` relative to
+     this module) with live-vs-cached parity checks.
 """
 
 from __future__ import annotations
