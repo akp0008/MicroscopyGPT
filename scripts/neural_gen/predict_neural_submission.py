@@ -59,9 +59,25 @@ from src.neural_gen.conditioning.analytical_measurements import (
     extract_analytical_measurements,
     extract_unit_cell_field,
 )
+from src.neural_gen.conditioning.sim_report_features import (
+    build_sim_report_physics_features,
+    compute_spg_roundtrip_features,
+    extract_3d_simulator_report,
+)
 from src.neural_gen.conditioning.stoich_z17_invrender import (
     apply_invrender_rerank_to_clusters,
     compute_crystal_invrender_features,
+)
+from src.neural_gen.conditioning.v41_candidate_conditioning import (
+    V41_CANDIDATE_FEAT_DIM,
+    cluster_deduplicate_hypotheses_np,
+    extract_steric_and_orientation_cluster_features,
+    extract_track_a1_cluster_features,
+    extract_v41_candidate_conditioning,
+)
+from src.neural_gen.crystallography.cryst_roundtrip_features import (
+    CAND_BRAVAIS_STERIC_NAMES,
+    extract_candidate_bravais_steric_features,
 )
 from src.neural_gen.crystallography.symmetry_and_chemistry import (
     ATOMGEN_ARCHIVE_SPECS,
@@ -108,6 +124,10 @@ from src.neural_gen.models.neural_cell_net_v3 import (
     fold_raw_probs_onto_clusters,
     pool_cluster_posteriors,
 )
+from src.neural_gen.models.neural_cell_net_v41 import (
+    TorchNeuralCellV41Trainer,
+    sanitize_v41_features,
+)
 from src.neural_gen.models.neural_crystal_flow import TorchNeuralCrystalFlowTrainer
 from src.neural_gen.models.neural_slab_c_net import TorchNeuralSlabCTrainer
 from src.neural_gen.models.periodic_table import (
@@ -118,18 +138,26 @@ from src.neural_gen.models.periodic_table import (
     expand_species_for_zmult,
     torus_wrap_np,
 )
+from src.neural_gen.models.sim_report_corrector import (
+    SimReportCorrectorConfig,
+    TorchSimReportCorrectorTrainer,
+    apply_sim_report_gated_poe,
+    average_sim_report_logits,
+    pack_sim_report_batch,
+)
 from src.neural_gen.refinement.neural_stem_refiner import (
     CrystalCandidate,
     NeuralRefinerConfig,
     refine_and_rank_neural_samples,
+    score_crystal_candidate,
 )
 
-DEFAULT_BUNDLE_PATH = REPO_ROOT / "src" / "neural_gen" / "models" / "outputs" / "crystalflownet_v4_neural_bundle.pt.gz"
+DEFAULT_BUNDLE_PATH = REPO_ROOT / "src" / "neural_gen" / "models" / "outputs" / "crystalflownet_v41_neural_bundle.pt.gz"
 DEFAULT_BUNDLE_URL = (
-    "https://github.com/akp0008/MicroscopyGPT/releases/download/v4.0.0-neural/crystalflownet_v4_neural_bundle.pt.gz"
+    "https://github.com/akp0008/MicroscopyGPT/releases/download/v4.1.0-neural/crystalflownet_v41_neural_bundle.pt.gz"
 )
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "contributions" / "iitr_pure_neural_crystalflow"
-EXPECTED_BUNDLE_SHA256 = "83377535bcb5c27ca9225374be26484e1983694fa912302f553d9f712e070274"
+EXPECTED_BUNDLE_SHA256 = "bce7c4914d58e6f48602de78469ef972d91addb482dca5969c905d7711b20e47"
 MAX_HYPS = 20
 _SHIFTS_3X3 = np.array([(du, dv) for du in (-1.0, 0.0, 1.0) for dv in (-1.0, 0.0, 1.0)], dtype=np.float64)
 
@@ -356,6 +384,219 @@ def _worker_compute_invrender(task: Tuple[Any, ...]) -> Tuple[int, Dict[str, Any
         cached_inv_map=None,
     )
     return int(idx), feat
+
+
+def _worker_extract_v41_cond(task: Tuple[Any, ...]) -> Tuple[int, np.ndarray, Optional[np.ndarray]]:
+    idx, img_u8, comp, raw_hyps, raw_geom, raw_phys, is_low, is_edge, feature_mode = task
+    f22: Optional[np.ndarray] = None
+    if feature_mode == "full_68":
+        out = extract_v41_candidate_conditioning(
+            img_uint8=img_u8,
+            composition=comp,
+            raw_hyps=raw_hyps,
+            raw_geom_mat=raw_geom,
+            raw_phys_mat=raw_phys,
+            is_low_signal=bool(is_low),
+            is_edge_on_stripe=bool(is_edge),
+            max_hyps=MAX_HYPS,
+        )
+        raw_68 = np.asarray(out["hyp_v41_features"], dtype=np.float32)
+        return int(idx), raw_68, f22
+
+    # Fast clean V4.1b path: skips Track-B invrender completely; computes Track A1 + A2 (+ optional 22d Bravais/ZNCC)
+    dd = cluster_deduplicate_hypotheses_np(raw_hyps, raw_geom, raw_phys, max_hyps=MAX_HYPS)
+    c_hyps = dd["hypotheses"]
+    c_phys = dd["phys_mat"]
+    a1_mat = extract_track_a1_cluster_features(
+        img_u8, c_hyps, c_phys,
+        is_low_signal=bool(is_low), is_edge_on_stripe=bool(is_edge), max_hyps=MAX_HYPS,
+    )
+    a2_mat = extract_steric_and_orientation_cluster_features(
+        img_u8, comp, c_hyps,
+        is_low_signal=bool(is_low), is_edge_on_stripe=bool(is_edge), max_hyps=MAX_HYPS,
+    )
+    b_zero = np.zeros((MAX_HYPS, 24), dtype=np.float32)
+    raw_68 = np.concatenate([a1_mat, a2_mat, b_zero], axis=-1).astype(np.float32)
+
+    if feature_mode in ("clean_a1a2_bravais20", "lean_res24"):
+        f22 = np.zeros((MAX_HYPS, len(CAND_BRAVAIS_STERIC_NAMES)), dtype=np.float32)
+        if c_hyps and (not bool(is_edge)) and (not bool(is_low)):
+            cands_in = [
+                {
+                    "a": float(h["a"]),
+                    "b": float(h["b"]),
+                    "gamma_deg": float(h["gamma_deg"]),
+                    "z_top": 1,
+                    "va_rc_px": h["va_rc_px"],
+                    "vb_rc_px": h["vb_rc_px"],
+                }
+                for h in c_hyps
+            ]
+            f22[: len(cands_in)] = np.clip(extract_candidate_bravais_steric_features(img_u8, comp, cands_in), -5.0, 5.0)
+    return int(idx), raw_68, f22
+
+
+def _build_sim_report_candidates(
+    comp: str,
+    top_k_raw: Sequence[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Build up to 5 competing Stage-1 cells (top_k[:4] with n_atoms<=12 + explicit rect swap partner)."""
+    if not top_k_raw:
+        return []
+    tk: List[Dict[str, Any]] = [dict(top_k_raw[0])]
+    for c_extra in top_k_raw[1:5]:
+        if len(tk) >= 4:
+            break
+        if len(expand_species_for_zmult(comp, int(c_extra["z_mult"]))) <= 12:
+            tk.append(dict(c_extra))
+    tk0 = tk[0]
+    if abs(float(tk0["gamma_deg"]) - 90.0) <= 2.0 and abs(float(tk0["a"]) - float(tk0["b"])) >= 0.05:
+        has_sw = any(
+            abs(float(c["a"]) - float(tk0["b"])) <= 0.06
+            and abs(float(c["b"]) - float(tk0["a"])) <= 0.06
+            and abs(float(c["gamma_deg"]) - 90.0) <= 2.5
+            for c in tk[1:]
+        )
+        if not has_sw and len(expand_species_for_zmult(comp, int(tk0["z_mult"]))) <= 12:
+            tk.append(
+                {
+                    "a": float(tk0["b"]),
+                    "b": float(tk0["a"]),
+                    "gamma_deg": float(tk0["gamma_deg"]),
+                    "z_mult": int(tk0["z_mult"]),
+                    "prob": 0.005,
+                    "cell_prob": 0.005,
+                    "zmult_prob": float(tk0.get("zmult_prob", 0.99)),
+                    "va_rc_px": list(tk0["vb_rc_px"]),
+                    "vb_rc_px": list(tk0["va_rc_px"]),
+                    "source": "explicit_rect_swap",
+                }
+            )
+    return tk
+
+
+def _worker_sim_report_k0(task: Tuple[Any, ...]) -> Tuple[int, Dict[str, float]]:
+    """Compute exact 3D simulator + JARVIS roundtrip + refiner-energy report for Stage-1 Top-1 k=0."""
+    idx, img_u8, comp, a_v, b_v, c_v, g_v, z_mult, species, uv0, dz0, va_rc, vb_rc = task
+    uv_c = np.mod(np.asarray(uv0, dtype=np.float64), 1.0)
+    dz_c = np.asarray(dz0, dtype=np.float64) - float(np.mean(dz0))
+    c_len = max(float(c_v), 5.0)
+    cmat2 = cell_matrix_2d_np(float(a_v), float(b_v), float(g_v)).astype(np.float64)
+    lat3 = np.zeros((3, 3), dtype=np.float64)
+    lat3[:2, :2] = cmat2
+    lat3[2, 2] = c_len
+    z_frac = np.mod(0.5 + dz_c / c_len, 1.0)
+    frac3 = np.column_stack([uv_c[:, 0], uv_c[:, 1], z_frac])
+
+    sim_rep = extract_3d_simulator_report(img_u8, va_rc, vb_rc, list(species), frac3, lat3)
+    spg_rep = compute_spg_roundtrip_features(img_u8, float(a_v), float(b_v), c_len, float(g_v), list(species), uv_c, dz_c)
+    cand0 = CrystalCandidate(
+        a=float(a_v),
+        b=float(b_v),
+        c=c_len,
+        gamma=float(g_v),
+        species=list(species),
+        uv=uv_c,
+        delta_z=dz_c,
+        alpha=90.0,
+        beta=90.0,
+        w_center=0.5,
+        va_rc_px=tuple(float(x) for x in va_rc),
+        vb_rc_px=tuple(float(x) for x in vb_rc),
+        composition=comp,
+        z_mult=int(z_mult),
+    )
+    sc0 = score_crystal_candidate(
+        img_u8,
+        cand0,
+        cfg=NeuralRefinerConfig(refine_lattice=False, c_policy="preserve"),
+        orientation_mode="fixed",
+    )
+    merged: Dict[str, float] = {}
+    merged.update(sim_rep)
+    merged.update(spg_rep)
+    merged["refiner_energy"] = float(sc0.total_energy)
+    merged["chem_energy"] = float(sc0.chem_energy)
+    merged["steric_energy"] = float(sc0.steric_energy)
+    merged["bond_energy"] = float(sc0.bond_energy)
+    return int(idx), merged
+
+
+def _worker_refine_and_sim_report(task: Tuple[Any, ...]) -> Tuple[Tuple[int, int], Dict[str, float]]:
+    """Refine competing 3D candidate k>=1 and compute exact indigenous 3D simulator diagnostic report."""
+    (
+        idx,
+        cand_k,
+        comp,
+        img_u8,
+        a_v,
+        b_v,
+        g_v,
+        z_mult,
+        species,
+        va_rc,
+        vb_rc,
+        orig,
+        phi,
+        nf,
+        draws,
+    ) = task
+    c_init = 18.0
+    cands = [
+        CrystalCandidate(
+            a=float(a_v),
+            b=float(b_v),
+            c=c_init,
+            gamma=float(g_v),
+            species=list(species),
+            uv=np.asarray(d["uv"], dtype=np.float64),
+            delta_z=np.asarray(d["dz"], dtype=np.float64),
+            alpha=90.0,
+            beta=90.0,
+            w_center=0.5,
+            prior_logp=float(d.get("prior_logp", 0.0)),
+            va_rc_px=tuple(float(x) for x in va_rc),
+            vb_rc_px=tuple(float(x) for x in vb_rc),
+            origin_rc_px=tuple(float(x) for x in orig) if orig is not None else None,
+            composition=comp,
+            z_mult=int(z_mult),
+            metadata={"source": str(d.get("source", "neural")), "mode_rank": int(d.get("mode_rank", 0))},
+        )
+        for d in draws
+    ]
+    cfg = NeuralRefinerConfig(refine_lattice=False, c_policy="preserve")
+    ranked = refine_and_rank_neural_samples(
+        img_u8,
+        neural_samples=cands,
+        composition=comp,
+        phi_cell=phi,
+        top_m_refine=min(2, len(cands)),
+        cfg=cfg,
+        orientation_mode="fixed",
+        prior_weight=None,
+        folded_noise_floor=float(nf),
+    )
+    ref = ranked[0].refined
+    uv_ref = np.mod(np.asarray(ref.uv, dtype=np.float64), 1.0)
+    dz_ref = np.asarray(ref.delta_z, dtype=np.float64) - float(np.mean(ref.delta_z))
+
+    cmat2 = cell_matrix_2d_np(float(a_v), float(b_v), float(g_v)).astype(np.float64)
+    lat3 = np.zeros((3, 3), dtype=np.float64)
+    lat3[:2, :2] = cmat2
+    lat3[2, 2] = c_init
+    z_frac = np.mod(0.5 + dz_ref / c_init, 1.0)
+    frac3 = np.column_stack([uv_ref[:, 0], uv_ref[:, 1], z_frac])
+
+    sim_rep = extract_3d_simulator_report(img_u8, va_rc, vb_rc, list(species), frac3, lat3)
+    spg_rep = compute_spg_roundtrip_features(img_u8, float(a_v), float(b_v), c_init, float(g_v), list(species), uv_ref, dz_ref)
+    merged: Dict[str, float] = {}
+    merged.update(sim_rep)
+    merged.update(spg_rep)
+    merged["refiner_energy"] = float(ranked[0].refined_score.total_energy)
+    merged["chem_energy"] = float(ranked[0].refined_score.chem_energy)
+    merged["steric_energy"] = float(ranked[0].refined_score.steric_energy)
+    merged["bond_energy"] = float(ranked[0].refined_score.bond_energy)
+    return (int(idx), int(cand_k)), merged
 
 
 def _species_periodic_rmsd(
@@ -676,12 +917,14 @@ def predict_records_with_neural_bundle(
     v2_bundles = bundle.get("cell_v2_models", [])
     v3_bundles = bundle.get("cell_v3_models", [])
     v31_bundles = bundle.get("cell_v31_models", [])
+    v41_bundles = bundle.get("cell_v41_models", [])
     cp3_bundles = bundle.get("comp_prior_v3_models", [])
     cp31_bundles = bundle.get("comp_prior_v31_models", [])
     blank_v31_bundles = bundle.get("blank_v31_comp_prior_models", [])
     blank_v32_bundles = bundle.get("blank_v32_comp_prior_models", [])
     blank_bundles = bundle.get("blank_comp_prior_models", [])
     invrender_bundles = bundle.get("invrender_res_models", [])
+    sim_corr_bundles = bundle.get("sim_report_corrector_models", [])
 
     # 1a. CompRegimePriorNet ensembles (V3 `11`-dim, V3.1 `13`-dim with Laplace sigma, and dedicated blank priors)
     if cp3_bundles:
@@ -844,6 +1087,62 @@ def predict_records_with_neural_bundle(
         pz31_cl *= inv31
         dab31_cl *= inv31
 
+    # 1e-2. Optional V4.1 / V4.1b (`n41`) NeuralCellMultiplicityNetV41 ensemble (active only when w_v41 > 0)
+    w41_cfg = float(ens_cfg.get("w_v41", 0.0)) if v41_bundles else 0.0
+    p41_cl = np.zeros((n, MAX_HYPS), dtype=np.float64)
+    pz41_cl = np.zeros((n, MAX_HYPS, 3), dtype=np.float64)
+    dab41_cl = np.zeros((n, MAX_HYPS, 2), dtype=np.float64)
+    if v41_bundles and w41_cfg > 0.0:
+        v41_fmode = str(v41_bundles[0].get("cfg", {}).get("feature_mode", ens_cfg.get("v41_feature_mode", "full_68")))
+        v41_tasks = [
+            (
+                i,
+                np.asarray(inputs[i][0], dtype=np.uint8),
+                str(inputs[i][1]),
+                meas_list[i]["hypotheses"],
+                meas_list[i]["hyp_geom_vectors"],
+                meas_list[i]["hyp_physics_vectors"],
+                bool(meas_list[i]["is_low_signal"]),
+                bool(meas_list[i]["is_edge_on_stripe"]),
+                v41_fmode,
+            )
+            for i in range(n)
+        ]
+        with ProcessPoolExecutor(max_workers=n_w, mp_context=mp_ctx) as ex:
+            v41_res_map = {r[0]: (r[1], r[2]) for r in ex.map(_worker_extract_v41_cond, v41_tasks, chunksize=max(1, n // (n_w * 2)))}
+        hyp_v41_raw_all = np.stack([v41_res_map[row_idx][0] for row_idx in range(n)], axis=0).astype(np.float32)
+        brav22_all = (
+            np.stack([v41_res_map[row_idx][1] for row_idx in range(n)], axis=0).astype(np.float32)
+            if v41_fmode in ("clean_a1a2_bravais20", "lean_res24")
+            else None
+        )
+        if hyp_v41_raw_all.shape[-1] != V41_CANDIDATE_FEAT_DIM:
+            raise ValueError(f"Expected V4.1 feature dim {V41_CANDIDATE_FEAT_DIM}, got {hyp_v41_raw_all.shape}")
+        is_edge_arr = np.array([bool(meas_list[i]["is_edge_on_stripe"]) for i in range(n)], dtype=np.bool_)
+        is_low_arr = np.array([bool(meas_list[i]["is_low_signal"]) for i in range(n)], dtype=np.bool_)
+        hyp_v41_san = sanitize_v41_features(
+            hyp_v41_raw_all,
+            hyp_mask=hyp_v3_mask,
+            is_edge=is_edge_arr,
+            is_low=is_low_arr,
+            feature_mode=v41_fmode,
+            bravais_22d=brav22_all,
+        )
+        hyp_v41_139 = np.concatenate([hyp_v3_raw, hyp_v41_san], axis=-1).astype(np.float32)
+        for mb in v41_bundles:
+            tr41 = TorchNeuralCellV41Trainer.from_state_dict_bundle(mb, device=resolved_dev)
+            out41 = tr41.predict_raw(
+                imgs_128, elem_z, elem_feat, elem_mask, glob_raw, form_v31, reg_v31, comp_prior_v31_ens,
+                hyp_v41_139, hyp_v41_san, hyp_v3_abg, hyp_v3_aux, hyp_v3_mask,
+            )
+            p41_cl += out41["cand_probs"]
+            pz41_cl += out41["zmult_cond_probs"]
+            dab41_cl += out41["delta_ab"]
+        inv41 = 1.0 / float(len(v41_bundles))
+        p41_cl *= inv41
+        pz41_cl *= inv41
+        dab41_cl *= inv41
+
     # Pool pure-neural cluster posteriors with frozen nested weights & pooling rule (PoE or linear)
     pool_mode = str(ens_cfg.get("pool_mode", "poe" if (v31_bundles or v3_bundles) else "lin"))
     poe_eps = float(ens_cfg.get("poe_eps", 5e-3))
@@ -851,14 +1150,15 @@ def predict_records_with_neural_bundle(
     w2 = float(ens_cfg.get("w_v2", 0.15)) if v2_bundles else 0.0
     w3 = float(ens_cfg.get("w_v3", 0.25 if v31_bundles else 0.65)) if v3_bundles else 0.0
     w31 = float(ens_cfg.get("w_v31", 0.45)) if v31_bundles else 0.0
-    w_sum = max(w1 + w2 + w3 + w31, 1e-9)
-    w1, w2, w3, w31 = w1 / w_sum, w2 / w_sum, w3 / w_sum, w31 / w_sum
+    w41 = w41_cfg if (v41_bundles and w41_cfg > 0.0) else 0.0
+    w_sum = max(w1 + w2 + w3 + w31 + w41, 1e-9)
+    w1, w2, w3, w31, w41 = w1 / w_sum, w2 / w_sum, w3 / w_sum, w31 / w_sum, w41 / w_sum
 
     cp_primary_all = comp_prior_v31_ens[:, :COMP_PRIOR_V3_DIM] if cp31_bundles else comp_prior_v3_ens
     use_delta_ab = bool(ens_cfg.get("use_delta_ab", False))
     subpx_mode = str(ens_cfg.get("subpx_mode", "poe_dab" if use_delta_ab else "none"))
     if subpx_mode == "poe_dab":
-        dab_primary_all = w1 * dab1_cl + w2 * dab2_cl + w3 * dab3_cl + w31 * dab31_cl
+        dab_primary_all = w1 * dab1_cl + w2 * dab2_cl + w3 * dab3_cl + w31 * dab31_cl + w41 * dab41_cl
         decode_use_dab = True
     elif subpx_mode == "v1_centroid":
         dab_primary_all = dab1_cl
@@ -874,10 +1174,17 @@ def predict_records_with_neural_bundle(
         c_hyps = cluster_hyps_list[i]
         nc = len(c_hyps)
         if nc > 0:
+            p_exps_i = [p1_cl[i, :nc], p2_cl[i, :nc], p3_cl[i, :nc], p31_cl[i, :nc]]
+            pz_exps_i = [pz1_cl[i, :nc], pz2_cl[i, :nc], pz3_cl[i, :nc], pz31_cl[i, :nc]]
+            w_exps_i = [w1, w2, w3, w31]
+            if w41 > 0.0:
+                p_exps_i.append(p41_cl[i, :nc])
+                pz_exps_i.append(pz41_cl[i, :nc])
+                w_exps_i.append(w41)
             pm, pzm = pool_cluster_posteriors(
-                [p1_cl[i, :nc], p2_cl[i, :nc], p3_cl[i, :nc], p31_cl[i, :nc]],
-                [pz1_cl[i, :nc], pz2_cl[i, :nc], pz3_cl[i, :nc], pz31_cl[i, :nc]],
-                [w1, w2, w3, w31],
+                p_exps_i,
+                pz_exps_i,
+                w_exps_i,
                 mode=pool_mode,
                 eps=poe_eps,
             )
@@ -1012,8 +1319,8 @@ def predict_records_with_neural_bundle(
     print(
         f"[predict_neural] Stage 1 pure-neural cell ensemble "
         f"(V1={len(v1_bundles)}, V2={len(v2_bundles)}, V3={len(v3_bundles)}, V3.1={len(v31_bundles)}, "
-        f"InvR={len(invrender_bundles)}, mode={pool_mode}, blank={blank_mode}, subpx={subpx_mode}, "
-        f"w=({w1:.2f},{w2:.2f},{w3:.2f},{w31:.2f})): {t_cell:.2f}s",
+        f"V4.1={len(v41_bundles)}, InvR={len(invrender_bundles)}, mode={pool_mode}, blank={blank_mode}, "
+        f"subpx={subpx_mode}, w=({w1:.2f},{w2:.2f},{w3:.2f},{w31:.2f},{w41:.2f})): {t_cell:.2f}s",
         flush=True,
     )
 
@@ -1155,6 +1462,329 @@ def predict_records_with_neural_bundle(
 
     c_final = _predict_slab_c(ref_structs)
 
+    # Stage 3b: Closed-Loop Pure-PyTorch 3D Simulator-Report Neural Corrector (triage p_top1 < p_triage)
+    t3b_s = 0.0
+    n_sim_triaged = 0
+    n_sim_flipped = 0
+    sim_w_phys = float(ens_cfg.get("sim_report_w_phys", 0.12)) if sim_corr_bundles else 0.0
+    if sim_corr_bundles and sim_w_phys > 0.0:
+        t3b0 = time.perf_counter()
+        sim_cfg_dict = dict(sim_corr_bundles[0].get("cfg", {}))
+        if "sim_report_p_top1_triage" in ens_cfg:
+            sim_cfg_dict["p_top1_triage"] = float(ens_cfg["sim_report_p_top1_triage"])
+        sim_cfg_dict["w_phys"] = sim_w_phys
+        sim_cfg = SimReportCorrectorConfig(**sim_cfg_dict)
+
+        triage_idxs: List[int] = []
+        triage_cands_list: List[List[Dict[str, Any]]] = []
+        for i in range(n):
+            if bool(meas_list[i]["is_low_signal"]) or bool(meas_list[i]["is_edge_on_stripe"]):
+                continue
+            tk_raw = decoded_cells[i].get("top_k", [])
+            if not tk_raw or float(tk_raw[0].get("prob", 1.0)) >= float(sim_cfg.p_top1_triage):
+                continue
+            cands_i = _build_sim_report_candidates(str(inputs[i][1]), tk_raw)
+            if len(cands_i) > 1:
+                triage_idxs.append(i)
+                triage_cands_list.append(cands_i)
+
+        n_sim_triaged = len(triage_idxs)
+        if n_sim_triaged > 0:
+            # k = 0 reports directly from already-refined Stage-3 structures
+            k0_tasks = [
+                (
+                    i,
+                    np.asarray(inputs[i][0], dtype=np.uint8),
+                    str(inputs[i][1]),
+                    float(ref_structs[i]["a"]),
+                    float(ref_structs[i]["b"]),
+                    float(c_final[i]),
+                    float(ref_structs[i]["gamma"]),
+                    int(ref_structs[i]["z_mult"]),
+                    ref_structs[i]["species"],
+                    ref_structs[i]["uv"],
+                    ref_structs[i]["dz"],
+                    decoded_cells[i]["top_k"][0]["va_rc_px"],
+                    decoded_cells[i]["top_k"][0]["vb_rc_px"],
+                )
+                for i in triage_idxs
+            ]
+            with ProcessPoolExecutor(max_workers=min(n_w, len(k0_tasks)), mp_context=mp_ctx) as ex:
+                k0_rep_map = dict(ex.map(_worker_sim_report_k0, k0_tasks, chunksize=max(1, len(k0_tasks) // (n_w * 2))))
+
+            # Competing candidates k >= 1: extract Phi_cell -> frozen Flow -> refine(top_m=2) -> 3D sim report
+            pair_meta: List[Tuple[int, int, Dict[str, Any]]] = []
+            k_fld_tasks = []
+            for loc_t, i in enumerate(triage_idxs):
+                for ki in range(1, len(triage_cands_list[loc_t])):
+                    c_d = triage_cands_list[loc_t][ki]
+                    p_idx = len(pair_meta)
+                    pair_meta.append((i, ki, c_d))
+                    k_fld_tasks.append(
+                        (
+                            p_idx,
+                            np.asarray(inputs[i][0], dtype=np.uint8),
+                            tuple(float(x) for x in c_d["va_rc_px"]),
+                            tuple(float(x) for x in c_d["vb_rc_px"]),
+                            False,
+                        )
+                    )
+
+            with ProcessPoolExecutor(max_workers=min(n_w, len(k_fld_tasks)), mp_context=mp_ctx) as ex:
+                k_fld_res = sorted(
+                    ex.map(_worker_extract_cell_field, k_fld_tasks, chunksize=max(1, len(k_fld_tasks) // (n_w * 2))),
+                    key=lambda t: t[0],
+                )
+
+            k_sample_items: List[Dict[str, Any]] = []
+            for p_idx, (i, _ki, c_d) in enumerate(pair_meta):
+                comp = str(inputs[i][1])
+                zm = int(c_d["z_mult"])
+                _, phi_p, pks_p, _orig_p, _nf_p = k_fld_res[p_idx]
+                k_sample_items.append(
+                    {
+                        "composition": comp,
+                        "a": float(c_d["a"]),
+                        "b": float(c_d["b"]),
+                        "gamma": float(c_d["gamma_deg"]),
+                        "z_mult": zm,
+                        "species": expand_species_for_zmult(comp, zm),
+                        "phi_cell": phi_p,
+                        "peak_tokens": pks_p,
+                        "is_low_signal": False,
+                    }
+                )
+
+            k_draws: List[List[Dict[str, Any]]] = [[] for _ in range(len(pair_meta))]
+            if n_flow == 1:
+                ft = TorchNeuralCrystalFlowTrainer.from_state_dict_bundle(flow_bundles[0], device=resolved_dev)
+                k_seeds = [
+                    _deterministic_item_seed(np.asarray(inputs[i][0], dtype=np.uint8), str(inputs[i][1]), 0, base_seed=119 + 31 * ki)
+                    for i, ki, _c in pair_meta
+                ]
+                k_draws = ft.sample_batch_top_modes(
+                    k_sample_items, n_top_modes=2, n_col_draws=0, n_ode_steps=28, item_seeds=k_seeds, fold_tag="f0"
+                )
+            else:
+                for fi, fb in enumerate(flow_bundles):
+                    ft = TorchNeuralCrystalFlowTrainer.from_state_dict_bundle(fb, device=resolved_dev)
+                    k_seeds = [
+                        _deterministic_item_seed(np.asarray(inputs[i][0], dtype=np.uint8), str(inputs[i][1]), fi, base_seed=119 + 31 * ki)
+                        for i, ki, _c in pair_meta
+                    ]
+                    f_draws = ft.sample_batch_top_modes(
+                        k_sample_items, n_top_modes=1, n_col_draws=0, n_ode_steps=28, item_seeds=k_seeds, fold_tag=f"f{fi}"
+                    )
+                    for p_idx in range(len(pair_meta)):
+                        k_draws[p_idx].extend(f_draws[p_idx])
+                for p_idx, (_i, _ki, c_d) in enumerate(pair_meta):
+                    ranked_d = _rank_multifold_draws_by_consensus(
+                        k_draws[p_idx],
+                        k_sample_items[p_idx]["species"],
+                        float(c_d["a"]),
+                        float(c_d["b"]),
+                        float(c_d["gamma_deg"]),
+                    )
+                    k_draws[p_idx] = ranked_d[:2]
+
+            k_ref_tasks = []
+            for p_idx, (i, ki, c_d) in enumerate(pair_meta):
+                _, phi_p, _pks_p, orig_p, nf_p = k_fld_res[p_idx]
+                k_ref_tasks.append(
+                    (
+                        i,
+                        ki,
+                        str(inputs[i][1]),
+                        np.asarray(inputs[i][0], dtype=np.uint8),
+                        float(c_d["a"]),
+                        float(c_d["b"]),
+                        float(c_d["gamma_deg"]),
+                        int(c_d["z_mult"]),
+                        k_sample_items[p_idx]["species"],
+                        c_d["va_rc_px"],
+                        c_d["vb_rc_px"],
+                        orig_p,
+                        phi_p,
+                        float(nf_p),
+                        k_draws[p_idx],
+                    )
+                )
+            with ProcessPoolExecutor(max_workers=min(n_w, len(k_ref_tasks)), mp_context=mp_ctx) as ex:
+                k_rep_map = dict(
+                    ex.map(_worker_refine_and_sim_report, k_ref_tasks, chunksize=max(1, len(k_ref_tasks) // (n_w * 2)))
+                )
+
+            sim_items = []
+            for loc_t, i in enumerate(triage_idxs):
+                cands_i = triage_cands_list[loc_t]
+                reps_i = [k0_rep_map[i]] + [k_rep_map[(i, ki)] for ki in range(1, len(cands_i))]
+                sim_items.append(build_sim_report_physics_features(cands_i, reps_i, str(inputs[i][1])))
+
+            sim_packed = pack_sim_report_batch(sim_items)
+            sim_logits_list = []
+            for sb in sim_corr_bundles:
+                tr_sim = TorchSimReportCorrectorTrainer.from_state_dict_bundle(sb, device=resolved_dev)
+                sim_logits_list.append(tr_sim.predict(sim_packed["X"], sim_packed["mask"])["logits"])
+            p_sim_all, _ = average_sim_report_logits(sim_logits_list, sim_packed["mask"])
+            sim_picks = apply_sim_report_gated_poe(
+                sim_packed["p_s1"],
+                p_sim_all,
+                sim_packed["mask"],
+                sim_packed["ncc"],
+                sim_packed["torus_rmse"],
+                triage_cands_list,
+                cfg=sim_cfg,
+                w_phys_override=sim_w_phys,
+            )
+
+            flipped_pairs: List[Tuple[int, Dict[str, Any]]] = []
+            for loc_t, i in enumerate(triage_idxs):
+                pk = int(sim_picks[loc_t])
+                if pk != 0:
+                    flipped_pairs.append((i, triage_cands_list[loc_t][pk]))
+
+            n_sim_flipped = len(flipped_pairs)
+            if n_sim_flipped > 0:
+                # Full-quality closed-loop Stage-2 + Stage-3 + SlabC regeneration strictly on flipped crystals
+                fl_fld_tasks = [
+                    (
+                        loc_f,
+                        np.asarray(inputs[gi][0], dtype=np.uint8),
+                        tuple(float(x) for x in c_win["va_rc_px"]),
+                        tuple(float(x) for x in c_win["vb_rc_px"]),
+                        False,
+                    )
+                    for loc_f, (gi, c_win) in enumerate(flipped_pairs)
+                ]
+                with ProcessPoolExecutor(max_workers=min(n_w, len(fl_fld_tasks)), mp_context=mp_ctx) as ex:
+                    fl_fld_res = sorted(ex.map(_worker_extract_cell_field, fl_fld_tasks, chunksize=1), key=lambda t: t[0])
+
+                fl_sample_items: List[Dict[str, Any]] = []
+                for loc_f, (gi, c_win) in enumerate(flipped_pairs):
+                    comp = str(inputs[gi][1])
+                    zm = int(c_win["z_mult"])
+                    _, phi_f, pks_f, _orig_f, _nf_f = fl_fld_res[loc_f]
+                    decoded_cells[gi]["top_k"][0] = dict(c_win)
+                    fl_sample_items.append(
+                        {
+                            "composition": comp,
+                            "a": float(c_win["a"]),
+                            "b": float(c_win["b"]),
+                            "gamma": float(c_win["gamma_deg"]),
+                            "z_mult": zm,
+                            "species": expand_species_for_zmult(comp, zm),
+                            "phi_cell": phi_f,
+                            "peak_tokens": pks_f,
+                            "is_low_signal": False,
+                        }
+                    )
+
+                fl_draws: List[List[Dict[str, Any]]] = [[] for _ in range(n_sim_flipped)]
+                if n_flow == 1:
+                    ft = TorchNeuralCrystalFlowTrainer.from_state_dict_bundle(flow_bundles[0], device=resolved_dev)
+                    fl_draws = ft.sample_batch_multimode(fl_sample_items, n_col_draws=4, n_ode_steps=28, seed=119)
+                else:
+                    mid_f = n_flow // 2
+                    for fi, fb in enumerate(flow_bundles):
+                        ft = TorchNeuralCrystalFlowTrainer.from_state_dict_bundle(fb, device=resolved_dev)
+                        fl_seeds = [
+                            _deterministic_item_seed(np.asarray(inputs[gi][0], dtype=np.uint8), str(inputs[gi][1]), fi)
+                            for gi, _cw in flipped_pairs
+                        ]
+                        n_col = 2 if fi in (0, mid_f) else 0
+                        fd = ft.sample_batch_top_modes(
+                            fl_sample_items,
+                            n_top_modes=1,
+                            n_col_draws=n_col,
+                            n_ode_steps=28,
+                            item_seeds=fl_seeds,
+                            fold_tag=f"f{fi}",
+                        )
+                        for loc_f in range(n_sim_flipped):
+                            fl_draws[loc_f].extend(fd[loc_f])
+                    for loc_f, (_gi, c_win) in enumerate(flipped_pairs):
+                        fl_draws[loc_f] = _rank_multifold_draws_by_consensus(
+                            fl_draws[loc_f],
+                            fl_sample_items[loc_f]["species"],
+                            float(c_win["a"]),
+                            float(c_win["b"]),
+                            float(c_win["gamma_deg"]),
+                        )
+
+                fl_glob = np.stack([glob_raw[gi] for gi, _cw in flipped_pairs], axis=0)
+                fl_raw_recs = [
+                    {
+                        "composition": str(inputs[gi][1]),
+                        "a": float(c_win["a"]),
+                        "b": float(c_win["b"]),
+                        "gamma": float(c_win["gamma_deg"]),
+                        "z_mult": int(c_win["z_mult"]),
+                        "species": fl_sample_items[loc_f]["species"],
+                        "uv": fl_draws[loc_f][0]["uv"],
+                        "dz": fl_draws[loc_f][0]["dz"],
+                        "is_low_signal": False,
+                        "is_edge_on_stripe": False,
+                    }
+                    for loc_f, (gi, c_win) in enumerate(flipped_pairs)
+                ]
+                fl_c_init = np.median([st.predict(fl_raw_recs, fl_glob, snap_0p01=False) for st in slab_trainers], axis=0)
+
+                fl_ref_tasks = [
+                    (
+                        loc_f,
+                        str(inputs[gi][1]),
+                        np.asarray(inputs[gi][0], dtype=np.uint8),
+                        float(c_win["a"]),
+                        float(c_win["b"]),
+                        float(c_win["gamma_deg"]),
+                        float(fl_c_init[loc_f]),
+                        int(c_win["z_mult"]),
+                        fl_sample_items[loc_f]["species"],
+                        c_win["va_rc_px"],
+                        c_win["vb_rc_px"],
+                        fl_fld_res[loc_f][3],
+                        fl_fld_res[loc_f][1],
+                        fl_fld_res[loc_f][4],
+                        False,
+                        False,
+                        fl_draws[loc_f],
+                    )
+                    for loc_f, (gi, c_win) in enumerate(flipped_pairs)
+                ]
+                with ProcessPoolExecutor(max_workers=min(n_w, len(fl_ref_tasks)), mp_context=mp_ctx) as ex:
+                    fl_ref_res = [r for _, r in sorted(ex.map(_worker_refine_one, fl_ref_tasks, chunksize=1), key=lambda t: t[0])]
+
+                fl_fin_recs = [
+                    {
+                        "composition": str(inputs[gi][1]),
+                        "a": float(fl_ref_res[loc_f]["a"]),
+                        "b": float(fl_ref_res[loc_f]["b"]),
+                        "gamma": float(fl_ref_res[loc_f]["gamma"]),
+                        "z_mult": int(fl_ref_res[loc_f]["z_mult"]),
+                        "species": fl_ref_res[loc_f]["species"],
+                        "uv": fl_ref_res[loc_f]["uv"],
+                        "dz": fl_ref_res[loc_f]["dz"],
+                        "is_low_signal": False,
+                        "is_edge_on_stripe": False,
+                    }
+                    for loc_f, (gi, _cw) in enumerate(flipped_pairs)
+                ]
+                fl_c_final = np.median([st.predict(fl_fin_recs, fl_glob, snap_0p01=False) for st in slab_trainers], axis=0)
+                for loc_f, (gi, _cw) in enumerate(flipped_pairs):
+                    ref_structs[gi] = fl_ref_res[loc_f]
+                    c_final[gi] = float(fl_c_final[loc_f])
+
+        t3b_s = time.perf_counter() - t3b0
+        print(
+            f"[predict_neural] Stage 3b pure-neural 3D SimReportCorrector "
+            f"(n_models={len(sim_corr_bundles)}, w_phys={sim_w_phys:.2f}, triaged={n_sim_triaged}/{n}, "
+            f"flipped={n_sim_flipped}): {t3b_s:.2f}s",
+            flush=True,
+        )
+
+    snap_lengths_0p01 = bool(ens_cfg.get("snap_lengths_0p01", False))
+    round_gamma_int = bool(ens_cfg.get("round_gamma_int", False))
+
     win_cnt: Counter = Counter()
     max_disc = 0.0
     final_outputs: List[Dict[str, Any]] = []
@@ -1174,8 +1804,8 @@ def predict_records_with_neural_bundle(
             beta_deg=90.0,
             w_center=0.5,
             comment="System",
-            snap_lengths_0p01=False,
-            round_gamma_int=False,
+            snap_lengths_0p01=snap_lengths_0p01,
+            round_gamma_int=round_gamma_int,
         )
         parsed = extract_poscar_6_scalars(out7["stem"])
         for k in ("stem_a", "stem_b", "stem_c", "stem_alpha", "stem_beta", "stem_gamma"):
@@ -1205,12 +1835,19 @@ def predict_records_with_neural_bundle(
         "n_cell_v2_models": len(v2_bundles),
         "n_cell_v3_models": len(v3_bundles),
         "n_cell_v31_models": len(v31_bundles),
+        "n_cell_v41_models": len(v41_bundles),
         "n_comp_prior_v3_models": len(cp3_bundles),
         "n_comp_prior_v31_models": len(cp31_bundles),
         "n_blank_v31_comp_models": len(blank_v31_bundles),
         "n_blank_v32_comp_models": len(blank_v32_bundles),
         "n_blank_comp_models": len(blank_bundles),
         "n_invrender_res_models": len(invrender_bundles),
+        "n_sim_report_corrector_models": len(sim_corr_bundles),
+        "sim_report_w_phys": round(float(sim_w_phys), 4),
+        "sim_report_triaged": int(n_sim_triaged),
+        "sim_report_flipped": int(n_sim_flipped),
+        "snap_lengths_0p01": bool(snap_lengths_0p01),
+        "round_gamma_int": bool(round_gamma_int),
         "n_flow_models": n_flow,
         "n_slab_c_models": len(slab_trainers),
         "cell_pool_mode": pool_mode,
@@ -1221,6 +1858,7 @@ def predict_records_with_neural_bundle(
             "w_v2": round(float(w2), 4),
             "w_v3": round(float(w3), 4),
             "w_v31": round(float(w31), 4),
+            "w_v41": round(float(w41), 4),
         },
         "max_poscar_scalar_discrepancy_A": float(max_disc),
         "steric_valid_count": sum(1 for o in final_outputs if o["steric_valid"]),
@@ -1229,6 +1867,7 @@ def predict_records_with_neural_bundle(
         "stage1_cell_ensemble_s": round(t_cell, 3),
         "stage2_flow_ode_s": round(t_flow, 3),
         "stage3_refine_slab_s": round(t_ref, 3),
+        "stage3b_sim_corrector_s": round(t3b_s, 3),
         "total_wall_s": round(t_tot, 3),
     }
     return final_outputs, timings

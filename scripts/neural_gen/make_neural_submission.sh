@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Clean-checkout 7-archive submission builder for CrystalFlowNet-V4-PureNeural.
+# Clean-checkout 7-archive submission builder for CrystalFlowNet-V4.1-PureNeural.
 # Downloads and SHA256-verifies when missing:
-#   1. Frozen 10-fold pure-PyTorch bundle (`crystalflownet_v4_neural_bundle.pt.gz`);
+#   1. Frozen 10-fold pure-PyTorch bundle (`crystalflownet_v41_neural_bundle.pt.gz`);
 #   2. Pinned HuggingFace test inputs (`knc6/microscopygpt-c2db-stem` @ 0db756fb10712364f3f870e17dea2ae18442ee37,
 #      projecting only columns ["id", "image", "question"]).
 #
@@ -22,9 +22,9 @@ export MKL_NUM_THREADS=1
 export OMP_NUM_THREADS=1
 export PYTHONPATH="${REPO_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
 
-BUNDLE_PATH="${CRYSTALFLOWNET_V4_BUNDLE_PATH:-${REPO_ROOT}/src/neural_gen/models/outputs/crystalflownet_v4_neural_bundle.pt.gz}"
-BUNDLE_URL="${CRYSTALFLOWNET_V4_BUNDLE_URL:-https://github.com/akp0008/MicroscopyGPT/releases/download/v4.0.0-neural/crystalflownet_v4_neural_bundle.pt.gz}"
-BUNDLE_SHA256="${CRYSTALFLOWNET_V4_BUNDLE_SHA256:-83377535bcb5c27ca9225374be26484e1983694fa912302f553d9f712e070274}"
+BUNDLE_PATH="${CRYSTALFLOWNET_V4_BUNDLE_PATH:-${REPO_ROOT}/src/neural_gen/models/outputs/crystalflownet_v41_neural_bundle.pt.gz}"
+BUNDLE_URL="${CRYSTALFLOWNET_V4_BUNDLE_URL:-https://github.com/akp0008/MicroscopyGPT/releases/download/v4.1.0-neural/crystalflownet_v41_neural_bundle.pt.gz}"
+BUNDLE_SHA256="${CRYSTALFLOWNET_V4_BUNDLE_SHA256:-bce7c4914d58e6f48602de78469ef972d91addb482dca5969c905d7711b20e47}"
 DEFAULT_OUT_DIR="${REPO_ROOT}/contributions/iitr_physics_condcrystalflow"
 MIRROR_OUT_DIR="${REPO_ROOT}/submissions/neural_gen"
 MANIFEST_JSON="${REPO_ROOT}/submissions/neural_gen/submission_manifest_neural.json"

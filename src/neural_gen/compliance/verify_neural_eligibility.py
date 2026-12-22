@@ -58,7 +58,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:
+    np = None  # type: ignore[assignment]
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
@@ -190,13 +193,9 @@ BANNED_BUNDLE_AND_DISTILLATION_SUBSTRINGS: Tuple[str, ...] = (
     "g3_rep_folds_",
     "g3_group_folds_",
     "dev_train_v4_tail_oof",
-    "contributions/brezelstem",
-    "contributions/qwen3vl8b",
-    "contributions/microscopygpt",
-    "contributions/fft_template_gbm",
+    "jarvis_leaderboard/contributions/",
     "contributions/iitr_physics_crystvarpro",
     "contributions/iitr_physics_condcrystalflow",
-    "contributions/faridf_stem_flowmm",
 )
 
 TRAINING_OR_EVAL_FUNC_PREFIXES: Tuple[str, ...] = (
@@ -410,7 +409,7 @@ def scan_code_and_transitive_imports(
     if code_paths is None:
         code_paths = [repo_root / "src" / "neural_gen", repo_root / "scripts" / "neural_gen"]
     if notes_paths is None:
-        notes_paths = [repo_root / "notes" / "neural_gen"]
+        notes_paths = [repo_root / "notes" / "neural_gen", repo_root / "README.md"]
 
     seed_files = _collect_seed_python_files(code_paths)
     seed_set = set(seed_files)
@@ -668,7 +667,7 @@ def scan_code_and_transitive_imports(
             r"@(?:verifier|learning|solver|geometry|crystallography|coordinator|monitor)(?:-\d+)?\b"
         )
         board_pat = re.compile(
-            r"(?<!PR )(?<!PR `#)(?<!pull request )(?<!pull request `#)#\b(?:79|8\d|9\d|1\d\d|2[0-4]\d)\b"
+            r"(?<!PR )(?<!PR `#)(?<!pull request )(?<!pull request `#)#\b(?:79|8\d|9\d|1\d\d|2\d\d|3\d\d)\b"
         )
         md_files: List[Path] = []
         for np_dir in notes_paths:
@@ -822,7 +821,7 @@ class _SafeGraphUnpickler(pickle.Unpickler):
                 "UInt8DType": "uint8",
                 "BoolDType": "bool",
             }
-            if name in dt_map:
+            if name in dt_map and np is not None:
                 return lambda *a, _dt=dt_map[name]: np.dtype(_dt)
 
         norm_mod = ("numpy.core" + module[len("numpy._core") :]) if module.startswith("numpy._core") else module
@@ -1003,7 +1002,7 @@ def audit_object_graph(
                 total_floating_params += obj.numel
             return
 
-        if isinstance(obj, np.ndarray):
+        if np is not None and isinstance(obj, np.ndarray):
             if np.issubdtype(obj.dtype, np.floating) and obj.size > 0:
                 floating_param_tensors += 1
                 total_floating_params += int(obj.size)
