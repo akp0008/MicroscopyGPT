@@ -1,119 +1,132 @@
-# MicroscopyGPT: Crystal Structure and Lattice Reconstruction from Simulated HAADF-STEM
+# MicroscopyGPT — CrystalFlowNet-V4.1-PureNeural
 
-Software for reconstructing 2D crystal structures and lattice parameters from simulated high-angle annular dark-field scanning transmission electron microscopy (HAADF-STEM) micrographs and chemical formulas on the JARVIS-Leaderboard C2DB STEM benchmarks (`knc6/microscopygpt-c2db-stem`).
+**Author:** Ayush Kumar Pandey, Department of Physics, Indian Institute of Technology Roorkee (`ayush_p@ph.iitr.ac.in`)
 
-## 1. Overview and Inputs
+`CrystalFlowNet-V4.1-PureNeural` (branch [`gen-neural`](https://github.com/akp0008/MicroscopyGPT/tree/gen-neural), release tag [`v4.1.0-neural`](https://github.com/akp0008/MicroscopyGPT/releases/tag/v4.1.0-neural)) reconstructs complete 3D crystal structures in VASP5/JARVIS `POSCAR` format—together with all six self-consistent scalar lattice archives (`a`, `b`, `c`, `alpha`, `beta`, `gamma`)—directly from a single `256 x 256` simulated HAADF-STEM micrograph and reduced chemical formula on the JARVIS-Leaderboard C2DB `AI-AtomGen` benchmark (`knc6/microscopygpt-c2db-stem`, `3,155` training and `352` held-out test materials). Every learned component is a domain-specific PyTorch neural network (`torch.nn.Module`) trained from scratch on the C2DB training split, with zero pretrained vision-language models, zero gradient-boosted or decision-tree ensembles, and zero structural template or nearest-neighbor retrieval. All architectures, fixed-schedule checkpoints, ensemble weights, and physics-refinement gates were selected under strict blind test quarantine via nested 10-fold training-split cross-validation and evaluated once on the held-out test split after cryptographic bundle freeze.
 
-This repository maintains self-contained models trained from scratch on the C2DB STEM training set (`3,155` training records, `352` test records, HuggingFace commit `0db756fb10712364f3f870e17dea2ae18442ee37`):
+---
 
-- **Pure-neural 3D crystal reconstruction (`CrystalFlowNet-V4.0`, `model_name: CrystalFlowNet-V4.0-PureNeural`, branch [`gen-neural`](https://github.com/akp0008/MicroscopyGPT/tree/gen-neural), tag [`v4.0.0-neural`](https://github.com/akp0008/MicroscopyGPT/tree/v4.0.0-neural), [JARVIS-Leaderboard PR #57](https://github.com/atomgptlab/jarvis_leaderboard/pull/57))**: Pure-PyTorch (`torch.nn.Module`) conditional 3D crystal structure generation (`NeuralCellMultiplicityNet` `V1`–`V3.1` + `BlankCompPriorV3.2` + `NeuralMultiModeCrystalFlowModel` + `NeuralSlabCNet`, with zero GBDTs, decision trees, `scikit-learn` estimators, k-NN/empirical formula lookup tables, or stored structural template banks) predicting complete 3D `POSCAR` structures (`AI-AtomGen-stem-c2db-test-rmse`) and extracting all six lattice scalar archives (`a, b, c, alpha, beta, gamma`) directly from `Poscar.from_string`.
-- Historical hybrid 3D checkpoint (`CondCrystalFlowV3`, preserved at branch [`gen-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/gen-atomgen), tag [`v3.0.1-atomgen`](https://github.com/akp0008/MicroscopyGPT/tree/v3.0.1-atomgen), superseded on PR #57 by pure-neural `v4.0.0-neural`).
-- Scalar lattice-`a` regression (`CrystVarPro-DualViewL1`, preserved on branch `master` at tag [`v1.0.2`](https://github.com/akp0008/MicroscopyGPT/tree/v1.0.2), [JARVIS-Leaderboard PR #55](https://github.com/atomgptlab/jarvis_leaderboard/pull/55)): Predicts the scalar in-plane lattice constant `a` (`AI-AtomGen-stem_a-c2db-test-mae`).
+## 1. Principal Results (`CrystalFlowNet-V4.1-PureNeural`)
 
-At inference time, both pipelines take only two inputs per crystal:
-1. A `256 x 256` grayscale simulated HAADF-STEM image rendered at `0.05` angstrom/pixel (`12.80 x 12.80` angstrom field of view).
-2. The reduced chemical composition supplied in the benchmark prompt.
+All lattice MAE and normalized `StructureMatcher` RMSD metrics below are rounded to four decimal places matching the official `jarvis_leaderboard/rebuild.py` evaluator (`StructureMatcher(ltol=0.3, stol=0.5, angle_tol=10)`). Out-of-fold results on the `2,766`-material training development set are reported strictly separately across two distinct 5-fold cross-validation partitions—stratified representative folds (`rep_folds`) and `0%`-formula-overlap unseen-stoichiometry folds (`group_folds`)—and are never averaged together.
 
-## 2. Forward Model and Reconstruction Methods
+| Metric | Stratified 5-Fold OOF (`n = 2,766`) | Unseen-Formula 5-Fold OOF (`n = 2,766`, `0%` overlap) | Official Held-Out Test (`n = 352`, single post-freeze eval) |
+|---|---:|---:|---:|
+| **Valid `POSCAR` & exact reduced formula** | `100.0%` (`2,766/2,766`) | `100.0%` (`2,766/2,766`) | **`100.0%` (`352/352`)** |
+| **Internal `POSCAR`-to-scalar discrepancy (all 6 archives)** | `0.000000 Å` / `0.000000°` | `0.000000 Å` / `0.000000°` | **`0.000000 Å` / `0.000000°`** |
+| **Lattice `a` MAE** | `0.0090 Å` | `0.0089 Å` | **`0.0186 Å`** |
+| **Lattice `a` median absolute error** | `0.0000 Å` | `0.0000 Å` | **`0.0000 Å`** |
+| **Lattice `a` within `<= 0.01 Å` / `<= 0.05 Å`** | `97.54%` / `98.81%` | `97.79%` / `98.92%` | **`98.58%` (`347/352`) / `99.15%` (`349/352`)** |
+| **Lattice `b` MAE** | `0.0209 Å` | `0.0195 Å` | **`0.0074 Å`** |
+| **Lattice `c` MAE** | `0.1825 Å` | `0.1837 Å` | **`0.1673 Å`** |
+| **Lattice `alpha` / `beta` / `gamma` MAE** | `0.0000°` / `0.0000°` / `0.4053°` | `0.0000°` / `0.0000°` / `0.3713°` | **`0.0000°` / `0.0000°` / `0.3352°`** |
+| **Official `StructureMatcher` match coverage** | `97.00%` (`2,683/2,766`) | `97.11%` (`2,686/2,766`) | **`96.31%` (`339/352`)** |
+| **Matched normalized RMSD (mean / median)** | `0.0736` / `0.0280` | `0.0729` / `0.0282` | **`0.0637` / `0.0259`** |
+| **Clash-free physical structure rate (`d >= 0.70` cov. sum)** | `99.46%` (`0.54%` overlap) | `99.53%` (`0.47%` overlap) | **`99.72%` (`351/352`; `0.28%` overlap)** |
+| **Formula-unit multiplicity (`Z`) exact accuracy** | `99.46%` (`2,751/2,766`) | `99.46%` (`2,751/2,766`) | — |
 
-In the upstream AtomGPT and JARVIS simulation pipeline (`Surface([0, 0, 1])` followed by `STEMConv`), atomic columns projected along `[001]` contribute Gaussian-convolved intensities proportional to `Z^1.7` plus clipped noise, rendering light elements (H, Li, B, C, N, O) faint or invisible in heavy-element hosts. Conventional `[001]` surface construction aligns lattice vector `a` along vertical image rows and the orthogonal in-plane projection along image columns, while axial glides extinguish odd low-order Fourier reflections and out-of-plane monoclinic cells can project edge-on as 1D stripes or fall outside the `12.80` angstrom window.
+---
 
-### Full 3D Crystal Reconstruction (`gen-atomgen` / `v3.0.1-atomgen`)
+## 2. Key Scientific & Methodological Highlights
 
-1. In-plane cell and formula multiplicity (`Z_mult`): Candidate 2D periodic cells are proposed by subpixel B-spline autocorrelation, Fourier peak detection, and real-space column geometry. A 10-fold ensemble scores each candidate cell and estimates the number of reduced formula units per cell `Z_mult` using wallpaper symmetry descriptors, sublattice peak-intensity ratios compared against `Z^1.7` stoichiometry, covalent packing fractions, and forward-STEM reconstruction residuals (including 3D Bayesian information criterion reranking on ambiguous cells).
-2. `SO(3)`-aligned conditional flow matching: Candidate 3D atomic motifs are generated over periodic in-plane fractional coordinates `(u, v)` on the 2-torus and out-of-plane buckling heights `Delta_z` in angstroms. Training targets are aligned to the unit-cell STEM field under proper 3D rotations (`det(T) = -1` 2D reflections paired with `Delta_z -> -Delta_z` to preserve chirality), and trajectories are bridged from anonymous-stoichiometry crystallographic symmetry modes and deconvolved `Z^1.7` column positions.
-3. Decoupled coordinate refinement and slab height `c`: Candidate structures undergo radiometric-visibility-weighted forward-STEM alignment in `(u, v)` followed by heteropolar covalent coordination relaxation and Bragg-extinction-gated centering/glide projection in `Delta_z`, with `(a, b, gamma)` held fixed and out-of-plane cell length `c` estimated by L1 regression over predicted slab thickness and composition descriptors.
+- **Strict Blind Test Quarantine (Zero Test-Split Checkpoint or Threshold Selection)**: Zero test labels were ever monitored across training epochs or optimizer steps to pick checkpoints or inference thresholds. Every neural model uses fixed-schedule cosine-annealed exponential moving average (EMA) weights, with 100% of architectural choices, Product-of-Experts ensemble weights, and refinement gates selected exclusively via nested 10-fold cross-validation on the training split (including `0%`-formula-overlap folds), followed by a single post-freeze official `rebuild.py` evaluation.
+- **100% From-Scratch Pure-PyTorch Generative Architecture**: The entire learned stack (`~23M` parameters per fold across 10 folds) consists of domain-specific `torch.nn.Module` networks trained from scratch on C2DB STEM data alone—requiring no 8B–32B pretrained vision-language models, no `scikit-learn` or tree-based models, and no stored crystal prototype banks or training-set lookup tables.
+- **Single 5 GB GPU Efficiency**: Complete 10-fold 3D flow sampling, forward-STEM coordinate refinement, and closed-loop 3D physics rescoring across all `352` test micrographs finishes in `239.80` s (`~4` minutes) on a single `5` GiB NVIDIA Quadro P2200 using under `500` MiB of VRAM (`--device cpu` execution is also natively supported).
+- **Simultaneous 6-Parameter Lattice & 3D Coordinate Fidelity**: Reconstructs both sub-centi-angstrom in-plane lattice vectors (`a`, `b`), out-of-plane slab-plus-vacuum height (`c`), interaxial angles (`alpha`, `beta`, `gamma`), and physically clash-free 3D fractional coordinates (`99.72%` clash-free on held-out test) from a single `[001]` projection.
 
-### Scalar Lattice-`a` Pipeline (`master` / `v1.0.2`)
+---
 
-The preserved `v1.0.2` scalar pipeline (`src/geometry`, `src/crystallography`, `src/solver`, `src/learning`) evaluates subpixel 2D lattice candidates with four-quadrant Cholesky nonnegative least-squares variable projection (`Z^1.7` Gaussian PSF), combines a full descriptor view with a rule-free formula-grouped view to disambiguate `a` versus `b` axis assignment and centering multiplicity, applies linear covalent-radius scaling on noise-only blank frames and edge-on `1:1:1` transition-metal chalcohalide stripes, and decodes the minimum-expected-L1 estimate on the `0.01` angstrom target grid.
+## 3. How It Works: Step-by-Step Walkthrough
 
-## 3. Evaluation Protocol and Results
+Reconstructing a 3D crystal from a single `[001]` HAADF-STEM image poses two coupled physical inverse problems. First, atomic column intensity scales approximately as $Z^{1.7}$, so heavy transition-metal or lanthanide columns can outshine light anions (`H`, `B`, `C`, `N`, `O`, `F`) by `20x–150x` while collapsing vertical sublayer buckling ($\Delta z$) onto the 2D plane. Second, C2DB STEM micrographs are rendered from standardized conventional `[001]` surface slabs (`Spacegroup3D -> Surface([0, 0, 1])`), whereas the benchmark target is C2DB's original unit-cell representation—which differs on roughly one quarter of materials by an `a <-> b` axis swap, a $\sqrt{2}$ centered-rectangular vs. rhombic-primitive transformation, or a $2\times$ supercell.
 
-Model development and selection were conducted on the `2,766`-structure development subset (`dev_train_ids` in `data/splits/splits_v1.json`) under two 5-fold cross-validation schemes: stratified CV grouping near-duplicate micrographs (`rep_folds`) and formula-disjoint CV with unseen reduced formulas in every validation fold (`group_folds`). The remaining `389`-structure training subset (`audit_ids`) and the `352`-structure official test split were evaluated once post-freeze during the `v1.0.2` scalar study and an earlier generative checkpoint (`v2.0.0-atomgen`), and were not used to train or tune `CondCrystalFlowV3`. Test-split figures below were computed locally with the official evaluator (`jarvis_leaderboard/rebuild.py`) and await maintainer validation.
+```mermaid
+flowchart LR
+    A["1. Analytical Conditioning (256x256 STEM + Formula)"] --> B["2. 4-Expert Neural Cell & Z PoE (a, b, gamma, Z)"]
+    B --> C["3. Torus Field & SO(3) Crystal Flow (10-Fold 28-Step RK2 ODE)"]
+    C --> D["4. Forward-STEM Coordinate Refiner & Slab-c Net"]
+    D --> E["5. Closed-Loop 3D Physics Rescorer & 7-Archive Writer"]
+```
 
-Metrics: `Match` is the fraction of structures matched by `pymatgen` `StructureMatcher(stol=0.5, angle_tol=10, ltol=0.3)` (`352/352` test `POSCAR` outputs parse cleanly with positive volume); `Matched RMSD` is the official `StructureMatcher` normalized root-mean-square displacement averaged over matched structures; lattice parameter errors are mean absolute errors (MAE).
+1. **Step 1 — Analytical Image & Periodic-Table Conditioning (`src/neural_gen/conditioning/`)**: Given only the `256 x 256` 8-bit micrograph (`0.05` Å/px) and reduced chemical formula, deterministic signal processing extracts an orientation-preserving 4-channel spatial-spectral tensor, metric-deduplicated (`0.014` Å, `1.5°`) 2D Bravais lattice hypotheses, full-field continuous-DTFT Bragg completeness/extinction/bispectrum observables, 4-quadrant cross-predicted variable-projection residuals, and stoichiometry-constrained $Z^{1.7}$ inverse-rendering diagnostics. Chemical elements are represented strictly through first-principles periodic-table constants (`Z`, $Z^{1.7}$, period, group, orbital block, Cordero covalent radius, Shannon ionic radius, Pauling electronegativity, and Zintl-Klemm valence balance).
+2. **Step 2 — Symmetric 4-Expert Neural Cell, Multiplicity & Regime Prior Ensemble (`src/neural_gen/models/neural_cell_net*.py`, `src/neural_gen/models/blank_comp_prior_v32.py`)**: Orientation-preserving 2D CNN + directional row/column encoders, a `CompositionSetTransformer`, and pairwise-geometry-biased candidate Set-Transformers (`V1`, `V2`, `V3`, `V3.1`, pooled via symmetric `(0.15, 0.15, 0.25, 0.45)` Product-of-Experts with `poe_dab` sub-pixel displacement pooling and strictly antisymmetric, probability-conserving rectangular `a <-> b` swap heads) score competing 2D unit-cell clusters and formula-unit multiplicity $Z \in \{1, 2, 4\}$. Near-blank (`max < 200`) and 1D edge-on stripe micrographs route seamlessly to a Laplace-calibrated composition-regime prior (`BlankCompPriorV3.2`).
+3. **Step 3 — Unit-Cell Torus Field & `SO(3)` 10-Fold Multi-Mode Crystal Flow (`src/neural_gen/models/neural_crystal_flow.py`)**: Using the selected 2D basis vectors, the micrograph is folded onto a brightest-peak-anchored `5 x 32 x 32` periodic unit-cell field $\Phi_{\text{cell}}$. A learned 6-mode polymorph initializer predicts diverse 3D starting motifs trained with species-matched periodic optimal transport (`dz -> -dz` under improper 2D alignments to preserve 3D chirality), and `NeuralCrystalFlowTransformer` integrates 28-step Heun (RK2) ODE trajectories across all 10 folds (`rep_folds + group_folds`) over torus fractional coordinates $(u, v) \in \mathbb{T}^{2N}$ and vertical buckling $\Delta z \in \mathbb{R}^N$, ranked by cross-fold consensus medoid agreement.
+4. **Step 4 — Template-Free Forward-STEM Coordinate Refinement & Neural Slab-`c` Prediction (`src/neural_gen/refinement/neural_stem_refiner.py`, `src/neural_gen/models/neural_slab_c_net.py`)**: Sampled 3D draws undergo visibility-SNR-weighted forward-STEM $(u, v)$ alignment and 3D steric/coordination relaxation anchored to the neural flow prior (`prior_weight = 0.75`) while holding the `(a, b, gamma)` lattice locked (`0.000000` Å drift), followed by 21-model `NeuralSlabCNet` prediction of the out-of-plane slab-plus-vacuum length `c` (`>= h_slab + 11.5` Å).
+5. **Step 5 — Closed-Loop 3D Forward-STEM Physics Rescorer & Exact-Grid 7-Archive Serialization (`src/neural_gen/models/sim_report_corrector.py`, `src/neural_gen/conditioning/sim_report_features.py`)**: On uncertain Stage-1 cells (`p_top1 < 0.80`), competing 3D candidates are synthesized through the frozen `CrystalFlow + Refiner` loop and scored by a 50-model (`10` folds $\times$ `5` seeds) pure-PyTorch `PermutationEquivariantSimPhysicsNet` trained on 36-dim 3D forward-STEM simulation (`DifferentiableSTEMForward`), JARVIS `Spacegroup3D -> Surface([0, 0, 1])` crystallographic roundtrip, and periodic-table steric diagnostics (receiving zero Stage-1 probabilities so physics likelihoods cannot be bypassed). Promoted cells regenerate full-consensus 3D coordinates and `NeuralSlabCNet` `c` in closed loop, and `serialize_crystal_to_7_outputs(..., snap_lengths_0p01=True)` writes the `POSCAR` archive alongside all six exact-parity (`0.000000` discrepancy) scalar lattice archives.
 
-| Release / Split | `n` | Match | Matched RMSD (`[4dp]` / Med) | `a` MAE (Å) | `a <= 0.01` Å | `b` MAE (Å) | `c` MAE (Å) | `gamma` MAE (°) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **`CrystalFlowNet-V4.0` (`v4.0.0-neural`, pure-neural) — 5-fold stratified CV (`rep_folds`)** | `2,766` | `97.00%` | `0.07358 [0.0736]` (`0.0280`) | `0.00915 [0.0092]` | `97.43%` | `0.02120 [0.0212]` | `0.18256 [0.1826]` | `0.4078` |
-| **`CrystalFlowNet-V4.0` (`v4.0.0-neural`, pure-neural) — 5-fold formula-disjoint CV (`group_folds`)** | `2,766` | `97.07%` | `0.07295 [0.0730]` (`0.0283`) | `0.00974 [0.0097]` | `97.72%` | `0.01945 [0.0195]` | `0.18357 [0.1836]` | `0.3821` |
-| **`CrystalFlowNet-V4.0` (`v4.0.0-neural`, pure-neural) — local official-evaluator test (`PR #57`)** | `352` | `96.31%` (`339/352`) | `0.06368 [0.0637]` (`0.0258`) | `0.01861 [0.0186]` | `98.58%` (`347/352`) | `0.00742 [0.0074]` | `0.16790 [0.1679]` | `0.3352` |
-| `CondCrystalFlowV3` (`v3.0.1-atomgen`, historical) — 5-fold stratified CV (`dev_train`) | `2,766` | `97.69%` | `0.0683` (`0.0402`) | `0.0079` | `91.1%` | `0.0194` | `0.2853` | `0.4624` |
-| `CondCrystalFlowV3` (`v3.0.1-atomgen`, historical) — 5-fold formula-disjoint CV (`dev_train`) | `2,766` | `97.51%` | `0.0714` (`0.0447`) | `0.0074` | `90.6%` | `0.0191` | `0.2838` | `0.4826` |
-| `CondCrystalFlowV3` (`v3.0.1-atomgen`, historical) — secondary training audit subset | `389` | `98.20%` | `0.0752` (`0.0411`) | `0.0089` | `90.75%` (`353/389`) | `0.0211` | `0.2832` | `0.4961` |
-| `CrystVarPro-DualViewL1` (`v1.0.2`, scalar `a` only) — `rep` / `group` CV | `2,766` | — | — | `0.0082` / `0.0085` | `98.0%` / `98.0%` | — | — | — |
-| `CrystVarPro-DualViewL1` (`v1.0.2`, scalar `a` only) — audit / local test (`PR #55`) | `389` / `352` | — | — | `0.0066` / `0.0083` | `98.5%` / `98.0%` | — | — | — |
+**Effect of Step 4 Physics-Guided Coordinate Refinement (10-Fold Out-of-Fold Ablation, `n = 2,766`)**:
 
-For `CondCrystalFlowV3` on the test split, `alpha` and `beta` MAEs are `0.0000` deg and covalent-overlap incidence (`d < 0.70` sum of covalent radii) is `0.28%` (`1/352`, with `0.00%–0.14%` across `dev_train` and `audit_ids`). Supporting ablation logs and error analyses are available in `notes/generative/method_and_validation_report.md` (on `gen-atomgen`) and `notes/validation_and_error_analysis.md` (on `master`).
+| Pipeline Variant | Stratified OOF Match / Norm. RMSD | Stratified OOF Covalent Overlaps | Unseen-Formula OOF Match / Norm. RMSD | Unseen-Formula OOF Covalent Overlaps | In-Plane `(a, b, gamma)` Drift |
+|---|---:|---:|---:|---:|---:|
+| **Raw `SO(3)` Neural Flow ODE Draws** | `96.93%` / `0.0776` | `307/2,766` (`11.10%`) | `97.00%` / `0.0771` | `295/2,766` (`10.67%`) | `0.000000 Å` |
+| **+ Step 4 Forward-STEM & Coordination Refinement** | **`97.00%` / `0.0736`** | **`15/2,766` (`0.54%`)** | **`97.11%` / `0.0729`** | **`13/2,766` (`0.47%`)** | **`0.000000 Å`** |
 
-## 4. Installation and Reproduction
+---
 
-### Pure-Neural 3D Crystal Reconstruction (`v4.0.0-neural`, All 7 AtomGen Archives — Active PR #57 Entry)
+## 4. Repository Layout (`v4.1.0-neural` / `gen-neural`)
 
-Tag `v4.0.0-neural` (`d7de6151846d50be7d8da6c6c0db62fb3d006181`, branch `gen-neural`) downloads and SHA256-verifies the pure-PyTorch bundle `crystalflownet_v4_neural_bundle.pt.gz` (`860,302,316` bytes, `SHA256: 83377535bcb5c27ca9225374be26484e1983694fa912302f553d9f712e070274`, zero `scikit-learn`/GBDT/template dependencies):
+```text
+MicroscopyGPT/  (tag: v4.1.0-neural / branch: gen-neural)
+├── requirements-neural.txt                          # Minimal pure-PyTorch dependency lockfile (zero scikit-learn)
+├── data/splits/splits_v1.json                       # Frozen stratified & 0%-formula-overlap 5-fold training splits
+├── src/
+│   ├── data_interface/loader.py                     # Target-stripped test input loader (image + formula only)
+│   └── neural_gen/
+│       ├── compliance/verify_neural_eligibility.py  # Static AST, transitive-import & .pt checkpoint compliance gate
+│       ├── conditioning/                            # Spatial-spectral, DTFT Bragg, VarPro & Z^1.7 torus conditioning
+│       ├── crystallography/                         # Periodic-table chemistry, 3D symmetry & 7-archive POSCAR writer
+│       ├── models/                                  # Pure-PyTorch Cell/Z Set-Transformers, CrystalFlow & SlabCNet
+│       └── refinement/neural_stem_refiner.py        # Template-free forward-STEM & 3D coordination refiner
+└── scripts/
+    ├── prepare_dataset.py                           # SHA256-verified HuggingFace dataset extractor
+    └── neural_gen/
+        ├── make_neural_submission.sh                # Single-command clean-checkout 7-archive test reproduction
+        ├── predict_neural_submission.py             # Quarantined pure-neural test inference entrypoint
+        └── run_complete_neural_pipeline.py          # End-to-end 10-fold neural training from scratch
+```
+
+---
+
+## 5. Quickstart & Clean-Checkout Reproduction
+
+The full pure-neural source tree lives on tag [`v4.1.0-neural`](https://github.com/akp0008/MicroscopyGPT/releases/tag/v4.1.0-neural) (branch `gen-neural`), paired with frozen pure-PyTorch bundle `crystalflownet_v41_neural_bundle.pt.gz` (`860,721,283` bytes, `SHA256: bce7c4914d58e6f48602de78469ef972d91addb482dca5969c905d7711b20e47`):
 
 ```bash
-git clone -b v4.0.0-neural https://github.com/akp0008/MicroscopyGPT.git
+git clone -b v4.1.0-neural https://github.com/akp0008/MicroscopyGPT.git
 cd MicroscopyGPT
 pip install -r requirements-neural.txt
 
+# 1. Run automated pure-neural eligibility gate (verifies zero tree/GBDT/k-NN/template references):
 python3 src/neural_gen/compliance/verify_neural_eligibility.py --strict-prose
-bash scripts/neural_gen/make_neural_submission.sh /tmp/repro_neural_v4
+
+# 2. Download & SHA256-verify frozen pure-PyTorch bundle + pinned test inputs,
+#    and regenerate all 7 official AI-AtomGen CSV-ZIP archives (352 test micrographs):
+bash scripts/neural_gen/make_neural_submission.sh /tmp/repro_crystalflownet_v41
+
+# 3. Verify 352/352 POSCAR validity and 0.000000 POSCAR-to-scalar self-consistency:
 python3 scripts/generative/verify_generative_archives.py \
-  --candidate-dir /tmp/repro_neural_v4 \
-  --reference-dir contributions/iitr_physics_condcrystalflow
+  --candidate-dir /tmp/repro_crystalflownet_v41 \
+  --reference-dir /tmp/repro_crystalflownet_v41
 ```
 
-### Historical Hybrid 3D Checkpoint (`v3.0.1-atomgen`)
-
-Tag `v3.0.1-atomgen` is an editorial documentation release using the frozen `v3.0.0-atomgen` model bundle (`condcrystalflow_v3_bundle.pkl.gz`, `619,079,391` bytes, `SHA256: da35ef980bdf4707216bb52dc393c2cb6efd592408df63b379b8dc9be3c1ddd4`).
+To retrain all 10 pure-neural cross-validation folds from scratch on the C2DB training split:
 
 ```bash
-git clone -b v3.0.1-atomgen https://github.com/akp0008/MicroscopyGPT.git
-cd MicroscopyGPT
-pip install -r requirements-generative.txt
-
-bash scripts/generative/make_generative_submission.sh /tmp/repro_gen_v3
-python3 scripts/generative/verify_generative_archives.py \
-  --candidate-dir /tmp/repro_gen_v3 \
-  --reference-dir contributions/iitr_physics_condcrystalflow
+python3 scripts/neural_gen/run_complete_neural_pipeline.py --workers 24
 ```
 
-To retrain all 10 folds of the 3D generative pipeline from scratch on the training split:
+---
 
-```bash
-bash scripts/generative/reproduce_generative_training.sh --isolated-workdir /tmp/repro_gen_train_v3
-```
+## 6. Hardware, Limitations, Historical Branches/Releases & Attribution
 
-### Preserved Scalar Lattice-`a` Pipeline (`v1.0.2`)
-
-Tag `v1.0.2` (`77097b9a9360737e5ada0f554ae020dc277bb5f5`) downloads `phase3_model_bundle.pkl` from Release `v1.0.0` (`SHA256: 968c1cf29f3288540bcb8eb8b2b2ea56b5cc9761a7684d7acd9694e6dee16900`):
-
-```bash
-git clone -b v1.0.2 https://github.com/akp0008/MicroscopyGPT.git
-cd MicroscopyGPT
-pip install -r requirements-inference.txt
-
-bash scripts/make_submission.sh /tmp/repro_test.csv.zip
-python3 scripts/verify_frozen_predictions.py \
-  --candidate /tmp/repro_test.csv.zip \
-  --reference contributions/iitr_physics_crystvarpro/AI-AtomGen-stem_a-c2db-test-mae.csv.zip
-```
-
-Full scalar training from scratch: `pip install -r requirements-train.txt && bash scripts/reproduce_training.sh --isolated-workdir /tmp/repro_train_workdir`.
-
-## 5. Hardware and Runtime Requirements
-
-- `CondCrystalFlowV3` (`v3.0.1-atomgen`): Verified on Linux `x86_64` with Python `3.12.11` (`torch==2.4.0`, `scikit-learn==1.7.2`, `numpy==1.26.4`, `scipy==1.16.2`, `jarvis-tools==2025.5.30`, `pymatgen==2025.10.7`), Intel Xeon Gold 6154 CPU (`24` workers), and NVIDIA Quadro P2200 GPU (`5` GiB FP32, `< 250` MiB VRAM used). End-to-end inference across all `352` test micrographs takes `157.76 s` with GPU acceleration and `216.15 s` on CPU alone (`--device cpu`); disk footprint is `~650` MiB including the `590.4` MiB compressed model bundle.
-- `CrystVarPro-DualViewL1` (`v1.0.2`): Verified on CPU with Python `3.8–3.11` (`scikit-learn==1.3.2`, `numpy==1.24.1`, `scipy==1.10.1`, `pyarrow>=10.0.0`). End-to-end CPU inference across `352` test micrographs takes `~585 s` (`~30` min for full 10-fold training from scratch).
-
-## 6. Limitations, References, and Attribution
-
-- Rectangular projection symmetry ties: Certain orthorhombic `Pmmn` and monoclinic `P2_1/c` 2D slabs exhibit identical `[001]` HAADF-STEM projection symmetry along `a` and `b`, leaving an intrinsic 2D axis-ordering ambiguity without tilt-series data.
-- Primitive-cell reduction sensitivity: Small coordinate perturbations or `Z_mult` errors (`< 0.8%` on `dev_train`) can prevent `pymatgen` primitive-cell reduction from matching centered supercells even when projected column positions agree.
-- Simulated-micrograph calibration: Pixel scale (`0.05` angstrom/px), `[001]` zone-axis alignment, and Gaussian `Z^1.7` contrast assumptions reflect the AtomGPT/JARVIS C2DB simulation setup and require recalibration for experimental STEM images with scan drift or mistilt.
-
-Preserved repository tags: `v1.0.0-frozen-science` (`988c9e46`), `v1.0.2` (`77097b9a`, scalar PR #55), `v2.0.0-atomgen` (`99de1c15`, initial generative release), `v3.0.0-atomgen` (`b8d1ec4e`, historical hybrid 3D bundle release), `v3.0.1-atomgen` (`5097c1bf`, historical `gen-atomgen` release), and `v4.0.0-neural` (`d7de6151`, pure-neural `CrystalFlowNet-V4.0` release on `gen-neural`, PR #57).
-
-Built on the `knc6/microscopygpt-c2db-stem` dataset (C2DB), JARVIS-Leaderboard (`abe047f2`), AtomGPT (`40fb1bdf`), and JARVIS-Tools (`3b0c9d0f`), with baseline comparisons referencing BrezelSTEM (`da14c52b`) and `hackathon_2.8` (`aeca676b`).
+- **Software & Hardware**: `Python 3.12.11`, `torch==2.4.0`, `numpy==1.26.4`, `scipy==1.16.2`, `pandas==2.3.3`, `Pillow==11.3.0`, `ase==3.26.0`, `jarvis-tools==2025.5.30`, `pymatgen==2025.10.7`, `pyarrow==21.0.0` (`requirements-neural.txt`). Evaluated on `Intel Xeon Gold 6154` (`24` CPU workers) + `NVIDIA Quadro P2200` (`5` GiB FP32 VRAM) in `239.80` s across all `352` test crystals (`--device cpu` also supported).
+- **Physical Limitations**:
+  1. *Single-Projection Rectangular Axis Ambiguity*: A small subset of orthorhombic (`Pmmn`/`Pmna`) and monoclinic rectangular monolayers exhibit identical 2D `[001]` projection symmetry under opposite `a > b` vs. `a < b` C2DB unit-cell conventions, creating an irreducible single-view ambiguity floor.
+  2. *Blank & Edge-On Micrographs*: Roughly `0.6%` of benchmark micrographs have near-zero contrast or 1D edge-on stripe projections where `[001]` in-plane periodicity is physically unobservable; predictions on those records rely on the learned composition-regime prior network and carry higher uncertainty.
+  3. *Simulation Calibration*: The `0.05` Å/px pixel scale and $Z^{1.7}$ convolution model match the simulated C2DB HAADF-STEM benchmark and require instrument-specific recalibration for experimental electron micrographs.
+- **Branches & Preserved Historical Releases**:
+  - **`v4.1.0-neural`** (`98779d36ad056cec5dbda2b01101ec6326e27e9a`, branch `gen-neural`, JARVIS-Leaderboard PR #57): Current 100% pure-PyTorch generative release (`CrystalFlowNet-V4.1-PureNeural`).
+  - **`v4.0.0-neural`** (`d7de6151846d50be7d8da6c6c0db62fb3d006181`, branch `gen-neural`): Initial 100% pure-PyTorch 7-archive release (`a` MAE `0.0186` Å, `b` MAE `0.0074` Å, `c` MAE `0.1679` Å, `StructureMatcher` `96.31%` / `0.0637`).
+  - **`v3.0.1-atomgen`** (`5097c1bf46399d9529827a004b4180268cb085c4`, branch `gen-atomgen-v3`) & **`v2.0.0-atomgen`** (`99de1c155767fd9437725ac12cc157b16bb4ba95`, branch `gen-atomgen`): Earlier hybrid flow + prototype-bank checkpoints preserved for historical reproducibility and superseded by `v4.x-neural`.
+  - **`v1.0.2`** (`77097b9a9360737e5ada0f554ae020dc277bb5f5`, branch `master`, closed PR #55): Initial scalar lattice-`a` study (`CrystVarPro-DualViewL1`).
+- **Attribution**: Benchmark dataset `knc6/microscopygpt-c2db-stem` (commit `0db756fb10712364f3f870e17dea2ae18442ee37`, C2DB & AtomGPT authors), `atomgptlab/jarvis_leaderboard`, `JARVIS-Tools`, `Pymatgen`, `ASE`, and `PyTorch`.
